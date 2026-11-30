@@ -214,3 +214,13 @@ def test_fast_sum_FastaRecord_len():
     fasta = Fasta('data/genes.fasta')
     total_length = sum(len(record) for record in fasta)
     assert total_length == len(fasta) 
+
+
+@pytest.mark.parametrize('index', [
+    slice(-100, None), slice(-11, 4), slice(None, -100), slice(2, -100), slice(-100, -2)])
+@pytest.mark.parametrize('as_raw', [False, True])
+def test_negative_slice_bounds_past_record_start(tmp_path, index, as_raw):
+    path = tmp_path / 'short.fa'
+    path.write_bytes(b'>short\nACGTA\nCCGGT\n>next\nTTTTT\n')
+    with Fasta(str(path), as_raw=as_raw) as fasta:
+        assert str(fasta['short'][index]) == 'ACGTACCGGT'[index]

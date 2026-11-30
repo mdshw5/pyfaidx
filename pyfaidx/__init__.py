@@ -1123,9 +1123,9 @@ class FastaRecord(object):
                 if stop is None:
                     stop = len(self)
                 if stop < 0:
-                    stop = len(self) + stop
+                    stop = max(len(self) + stop, 0)
                 if start < 0:
-                    start = len(self) + start
+                    start = max(len(self) + start, 0)
                 return self._fa.get_seq(self.name, start + 1, stop)[::step]
 
             elif isinstance(n, int):
