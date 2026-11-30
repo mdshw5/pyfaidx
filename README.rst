@@ -456,7 +456,7 @@ cli script: faidx
                             selected sequences are those matching regular expression. default: .*
       -v, --invert-match    selected sequences are those not matching 'regions' argument. default: False
       -m, --mask-with-default-seq
-                            mask the FASTA file using --default-seq default: False
+                            mask the FASTA file using --default-seq (N when omitted). default: False
       -M, --mask-by-case    mask the FASTA file by changing to lowercase. default: False
       --no-output           suppress sequence output. default: False
       --no-rebuild          do not rebuild the .fai index even if it is out of date. default: False
@@ -580,7 +580,7 @@ Examples:
     NM_000465.3	5523
 
     $ faidx -m --bed regions.bed tests/data/genes.fasta
-    ### Modifies tests/data/genes.fasta by masking regions using --default-seq character ###
+    ### Modifies tests/data/genes.fasta by masking regions with N (override with --default-seq) ###
 
     $ faidx -M --bed regions.bed tests/data/genes.fasta
     ### Modifies tests/data/genes.fasta by masking regions using lowercase characters ###

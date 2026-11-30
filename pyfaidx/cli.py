@@ -132,7 +132,7 @@ def mask_sequence(args):
                 else:
                     span = len(fasta[rname][start:end])
                 if span > 0:
-                    fasta[rname][start:end] = span * args.default_seq
+                    fasta[rname][start:end] = span * (args.default_seq or 'N')
             elif args.mask_by_case:
                 fasta[rname][start:end] = str(fasta[rname][start:end]).lower()
 
@@ -230,7 +230,7 @@ def main(ext_args=None):
     matcher.add_argument('-g', '--regex', type=str, default='.*', help='selected sequences are those matching regular expression. default: %(default)s')
     matcher.add_argument('-v', '--invert-match', action="store_true", default=False, help="selected sequences are those not matching 'regions' argument. default: %(default)s")
     masking = output.add_mutually_exclusive_group()
-    masking.add_argument('-m', '--mask-with-default-seq', action="store_true", default=False, help="mask the FASTA file using --default-seq default: %(default)s")
+    masking.add_argument('-m', '--mask-with-default-seq', action="store_true", default=False, help="mask the FASTA file using --default-seq (N when omitted). default: %(default)s")
     masking.add_argument('-M', '--mask-by-case', action="store_true", default=False, help="mask the FASTA file by changing to lowercase. default: %(default)s")
     output.add_argument('--no-output', action="store_true", default=False, help="do not output any sequence. default: %(default)s")
     parser.add_argument('--no-rebuild', action="store_true", default=False, help="do not rebuild the .fai index even if it is out of date. default: %(default)s")
