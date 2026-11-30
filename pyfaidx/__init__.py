@@ -800,7 +800,14 @@ class Faidx(object):
                             # before we hit the next header, and it
                             # should be the last line in the entry
                             if line_blen != blen or line_blen == 1:
-                                bad_lines.append((i, line_blen))
+                                recorded_blen = line_blen
+                                # check_bad_lines expects 1 byte for a blank line
+                                # after the short final line; with CRLF it is 2
+                                if (line_clen == 0 and line_blen == 2 and bad_lines
+                                        and bad_lines[-1][0] == i - 1
+                                        and 2 < bad_lines[-1][1] < blen):
+                                    recorded_blen = 1
+                                bad_lines.append((i, recorded_blen))
                             offset += line_blen
                             rlen += line_clen
                     

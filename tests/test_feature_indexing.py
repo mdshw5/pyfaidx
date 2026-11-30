@@ -2,7 +2,7 @@ import builtins
 import os
 import pytest
 from os.path import getmtime
-from pyfaidx import Faidx, FastaIndexingError, IndexNotFoundError, FastaNotFoundError
+from pyfaidx import Fasta, Faidx, FastaIndexingError, IndexNotFoundError, FastaNotFoundError
 from tempfile import NamedTemporaryFile, mkdtemp
 import time
 import platform
@@ -365,3 +365,21 @@ def test_issue_144_no_defline():
         faidx = Faidx(fasta_path)
     finally:
         shutil.rmtree(tmp_dir)
+
+
+@pytest.mark.parametrize('newline', [b'\n', b'\r\n'])
+def test_blank_line_after_short_final_line(tmp_path, newline):
+    path = tmp_path / 'blank.fa'
+    path.write_bytes(b'>a\nACGTACGTAC\nACGT\n\n>b\nACGTACGTAC\nGG\n\n'.replace(b'\n', newline))
+    with Fasta(str(path)) as fasta:
+        assert str(fasta['a']) == 'ACGTACGTACACGT'
+        assert str(fasta['b']) == 'ACGTACGTACGG'
+
+
+@pytest.mark.parametrize('lines', [
+    b'ACGT\nGG\n\nACGT\n', b'ACGT\n\n\n', b'ACGT\nACGTACGT\n\n'])
+def test_crlf_bad_line_layouts_still_rejected(tmp_path, lines):
+    path = tmp_path / 'bad.fa'
+    path.write_bytes((b'>a\n' + lines + b'>b\nACGT\n').replace(b'\n', b'\r\n'))
+    with pytest.raises(FastaIndexingError):
+        Fasta(str(path))
