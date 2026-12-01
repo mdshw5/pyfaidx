@@ -54,3 +54,25 @@ def test_fsspec_remote_index(openfile_genes_fasta):
     fs = f_fai.fs
     assert fs.isfile("some_other_index.fai")
     assert fs.size("some_other_index.fai") > 0
+
+
+def test_bgzf_existing_gzi_on_filesystem_without_mtime(tmp_path):
+    fsspec = pytest.importorskip("fsspec")
+    pytest.importorskip("Bio")
+    from fsspec.implementations.local import LocalFileSystem
+    from Bio.bgzf import BgzfWriter
+
+    class NoMtimeFileSystem(LocalFileSystem):
+        cachable = False
+
+        def info(self, path, **kwargs):
+            info = super().info(path, **kwargs)
+            return {k: info[k] for k in ('name', 'size', 'type')}
+
+    path = str(tmp_path / 'a.fa.gz')
+    with BgzfWriter(path, 'wb') as handle:
+        handle.write(b'>a\nACGTACGT\n')
+    Fasta(path).close()  # write the .fai and .gzi
+    with pytest.warns(UserWarning, match='assuming index is current'):
+        with Fasta(fsspec.core.OpenFile(NoMtimeFileSystem(), path, mode='rb')) as fasta:
+            assert str(fasta['a']) == 'ACGTACGT'

@@ -641,9 +641,16 @@ class Faidx(object):
                     gzi_exists = os.path.exists(self.gzi_indexname)
                 else:
                     gzi_exists = self._gzi_fs.exists(self.gzi_indexname)
-                if gzi_exists and getmtime_fsspec(self.gzi_indexname, self._gzi_fs) >= getmtime_fsspec(self.filename, self._fs):
+                gzi_is_stale = False
+                if gzi_exists:
+                    f_mtime = getmtime_fsspec(self.filename, self._fs)
+                    gzi_mtime = getmtime_fsspec(self.gzi_indexname, self._gzi_fs)
+                    # As with .fai, assume the index is current if a timestamp is unavailable.
+                    gzi_is_stale = (f_mtime is not None and gzi_mtime is not None
+                                    and gzi_mtime < f_mtime)
+                if gzi_exists and not gzi_is_stale:
                     self.read_gzi()
-                elif gzi_exists and getmtime_fsspec(self.gzi_indexname, self._gzi_fs) < getmtime_fsspec(self.filename, self._fs) and not rebuild:
+                elif gzi_exists and not rebuild:
                     warnings.warn("BGZF Index file {0} is older than FASTA file {1}.".format(self.gzi_indexname, self.filename), RuntimeWarning)
                     self.read_gzi()
                 else:
