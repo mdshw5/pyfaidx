@@ -915,7 +915,8 @@ class Faidx(object):
     def from_buffer(self, start, end):
         i_start = start - self.buffer['start']  # want [0, 1) coordinates from [1, 1] coordinates
         i_end = end - self.buffer['start'] + 1
-        return self.buffer['seq'][i_start:i_end]
+        # a negative stop would count from the end of the buffer
+        return self.buffer['seq'][i_start:max(i_start, i_end)]
 
     def fill_buffer(self, name, start, end):
         try:

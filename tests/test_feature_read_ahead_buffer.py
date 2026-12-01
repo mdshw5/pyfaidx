@@ -120,3 +120,13 @@ def test_rejected_mutation_preserves_buffered_sequence(tmp_path, as_raw):
 
         assert str(fasta['chr1'][:8]) == 'ACGTACGT'
         assert filename.read_bytes() == original
+
+
+@pytest.mark.parametrize('read_ahead', [0, 30])
+def test_read_ahead_reversed_bounds_are_empty(tmp_path, read_ahead):
+    path = tmp_path / 'buffer.fa'
+    path.write_bytes(b'>a\n' + b'ACGTACGTAC\n' * 5)
+    with Fasta(str(path), read_ahead=read_ahead) as fasta:
+        assert str(fasta['a'][20:10]) == ''
+        assert str(fasta['a'][20:30]) == 'ACGTACGTAC'
+        assert str(fasta['a'][20:5]) == ''
