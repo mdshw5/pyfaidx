@@ -330,3 +330,13 @@ def test_faidx_cli_duplicate_names_stop(tmp_path, action):
     filename.write_bytes(b'>chr1\nAAAA\n>chr1\nTT\n')
     with pytest.raises(ValueError, match='Duplicate key "chr1"'):
         main([str(filename)] + action)
+
+
+@pytest.mark.parametrize('options, masked', [([], b'NNNN'), (['-s', 'T'], b'TTTT')])
+def test_cli_hard_mask_bed_default_seq(tmp_path, options, masked):
+    fasta = tmp_path / 'mask.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGT\n')
+    bed = tmp_path / 'regions.bed'
+    bed.write_text('chr1\t0\t4\n')
+    main(['-m', '--bed', str(bed), str(fasta)] + options)
+    assert fasta.read_bytes() == b'>chr1\n' + masked + b'ACGT\n'
