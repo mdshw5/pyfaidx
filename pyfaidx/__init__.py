@@ -1388,6 +1388,9 @@ class Fasta(object):
         """
         # Get sequence for all intervals
         chunks = [self.get_seq(name, s, e) for s, e in intervals]
+        if self.faidx.as_raw:
+            seq = "".join(chunks)
+            return complement(seq[::-1]) if rc else seq
         start = chunks[0].start
         end = chunks[-1].end
 

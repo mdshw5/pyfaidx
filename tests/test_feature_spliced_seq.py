@@ -70,3 +70,11 @@ def test_get_seq_rc(remove_index):
     print("rc")
     print(result.seq)
     print(expect)
+
+
+@pytest.mark.parametrize('rc, expected', [(False, 'AACCGT'), (True, 'ACGGTT')])
+def test_spliced_seq_as_raw(tmp_path, rc, expected):
+    path = tmp_path / 'spliced.fa'
+    path.write_bytes(b'>a\nAACCTTTTGT\n')
+    with Fasta(str(path), as_raw=True) as fasta:
+        assert fasta.get_spliced_seq('a', [[1, 4], [9, 10]], rc=rc) == expected
