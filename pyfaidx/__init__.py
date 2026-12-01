@@ -772,7 +772,7 @@ class Faidx(object):
                         # write an index line
                         if line[0] == '>':
                             valid_entry = check_bad_lines(
-                                rname, bad_lines, i - 1)
+                                rname, bad_lines, i - 1, blen)
                             if valid_entry and rname is not None:
                                 indexfile.write(
                                     "{0}\t{1:d}\t{2:d}\t{3:d}\t{4:d}\n".format(
@@ -807,7 +807,10 @@ class Faidx(object):
                             # before we hit the next header, and it
                             # should be the last line in the entry
                             if line_blen != blen or line_blen == 1:
-                                bad_lines.append((i, line_blen))
+                                recorded_blen = (
+                                    1 if line_clen == 0 and line_blen == 2
+                                    else line_blen)
+                                bad_lines.append((i, recorded_blen))
                             offset += line_blen
                             rlen += line_clen
                     
@@ -820,7 +823,7 @@ class Faidx(object):
                     # write the final index line, if there is one.
                     if lastline is not None:
                         valid_entry = check_bad_lines(
-                            rname, bad_lines, lastline
+                            rname, bad_lines, lastline, blen
                         )  # advance index since we're at the end of the file
                         if valid_entry:
                             indexfile.write(
@@ -1783,18 +1786,23 @@ def ucsc_split(region):
     return (rname, start, end)
 
 
-def check_bad_lines(rname, bad_lines, i):
+def check_bad_lines(rname, bad_lines, i, blen=None):
     """ Find inconsistent line lengths in the middle of an
     entry. Allow blank lines between entries, and short lines
     occurring at the last line of an entry. Returns boolean
     validating the entry.
-    >>> check_bad_lines('chr0', [(10, 79)], 10)
+    >>> check_bad_lines('chr0', [(10, 79)], 10, 80)
     True
-    >>> check_bad_lines('chr0', [(9, 79)], 10)
+    >>> check_bad_lines('chr0', [(9, 79)], 10, 80)
     False
-    >>> check_bad_lines('chr0', [(9, 79), (10, 1)], 10)
+    >>> check_bad_lines('chr0', [(9, 79), (10, 1)], 10, 80)
     True
     """
+    if blen is not None:
+        for _, line_blen in bad_lines:
+            if line_blen > blen:
+                return False
+
     if len(bad_lines) == 0:
         return True
     elif len(bad_lines) == 1:
@@ -1805,11 +1813,15 @@ def check_bad_lines(rname, bad_lines, i):
     elif len(bad_lines) == 2:
         if bad_lines[0][0] == i:  # must not be last line
             return False
-        elif bad_lines[1][0] == i and bad_lines[1][1] == 1:  # blank last line
-            if bad_lines[0][0] + 1 == i and bad_lines[0][1] > 1:  # non-blank line
-                return True
-        else:
-            return False
+        elif (bad_lines[1][0] == i
+              and bad_lines[1][1] in (1, 2)):  # blank last line
+            if bad_lines[0][0] + 1 == i:
+                if blen is None:
+                    if bad_lines[0][1] > 1:
+                        return True
+                elif 1 < bad_lines[0][1] < blen:
+                    return True
+        return False
     if len(bad_lines) > 2:
         return False
     raise RuntimeError("Unhandled exception during fasta indexing at entry " + rname + \
