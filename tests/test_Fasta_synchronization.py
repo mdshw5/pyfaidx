@@ -267,3 +267,48 @@ def test_long_name_during_sequence_fetch(tmp_path, monkeypatch, compressed):
             header = pool.submit(read_header)
             assert fasta["b"][:] == "CCCC"
             assert header.result(timeout=5) == "a first header"
+
+
+def test_read_ahead_while_another_thread_switches_records(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = tmp_path / 'records.fa'
+    path.write_bytes(b'>a\nAAAAAA\n>b\nCCCCCC\n')
+    with Fasta(path, read_ahead=3) as fasta:
+        assert str(fasta['a'][:2]) == 'AA'
+        index = fasta.faidx
+        read_buffer, lock = index.from_buffer, index.lock
+        reader = threading.current_thread()
+        cache_hit = threading.Event()
+        blocked_or_done = threading.Event()
+
+        class ObservedLock:
+            def __enter__(self):
+                if not lock.acquire(blocking=False):
+                    blocked_or_done.set()
+                    lock.acquire()
+
+            def __exit__(self, *exc):
+                lock.release()
+
+        def pause_on_hit(start, end):
+            if threading.current_thread() is reader:
+                cache_hit.set()
+                assert blocked_or_done.wait(5)
+            return read_buffer(start, end)
+
+        def switch_records():
+            assert cache_hit.wait(5)
+            try:
+                return str(fasta['b'][1:3])
+            finally:
+                blocked_or_done.set()
+
+        # Let the other reader attempt a refill between the hit and the slice.
+        monkeypatch.setattr(index, 'from_buffer', pause_on_hit)
+        monkeypatch.setattr(index, 'lock', ObservedLock())
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            other = pool.submit(switch_records)
+            result = fasta['a'][1:3]
+            assert other.result(timeout=5) == 'CC'
+            assert (result.name, result.seq) == ('a', 'AA')
