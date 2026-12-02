@@ -117,7 +117,9 @@ def fetch_sequence(args, fasta, name, start=None, end=None, reverse_complement=F
 
 
 def mask_sequence(args):
-    with Fasta(args.fasta, mutable=True, split_char=args.delimiter, duplicate_action=args.duplicates_action) as fasta:
+    with Fasta(args.fasta, mutable=True, key_function=eval(args.header_function),
+               read_long_names=args.long_names, split_char=args.delimiter,
+               duplicate_action=args.duplicates_action) as fasta:
         regions_to_fetch, split_function = split_regions(args)
 
         for region in regions_to_fetch:

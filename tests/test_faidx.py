@@ -340,3 +340,19 @@ def test_cli_hard_mask_bed_default_seq(tmp_path, options, masked):
     bed.write_text('chr1\t0\t4\n')
     main(['-m', '--bed', str(bed), str(fasta)] + options)
     assert fasta.read_bytes() == b'>chr1\n' + masked + b'ACGT\n'
+
+
+@pytest.mark.parametrize('mask, expected', [('-m', b'ANNT'), ('-M', b'AcgT')])
+@pytest.mark.parametrize('headers, options', [
+    ((b'1', b'chr1'), ['-e', 'lambda name: "chr" + name']),
+    ((b'one chr1', b'chr1 other'), ['-f', '-e', 'lambda name: name.split()[-1]']),
+])
+def test_mask_uses_header_function(tmp_path, capsys, mask, expected, headers, options):
+    fasta = tmp_path / 'reference.fa'
+    template = b'>%s\n%s\n>%s\nTTAA\n'
+    fasta.write_bytes(template % (headers[0], b'ACGT', headers[1]))
+    main(options + [str(fasta), 'chr1:2-3'])
+    assert capsys.readouterr().out.splitlines()[-1] == 'CG'
+
+    main(options + [mask, str(fasta), 'chr1:2-3'])
+    assert fasta.read_bytes() == template % (headers[0], expected, headers[1])
