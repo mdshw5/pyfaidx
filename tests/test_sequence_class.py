@@ -63,3 +63,14 @@ def test_comp_valid():
 
 def test_comp_empty():
     assert complement('') == ''
+
+
+@pytest.mark.parametrize("code,bases", [
+    ("A", "A"), ("C", "C"), ("G", "G"), ("T", "T"),
+    ("R", "AG"), ("Y", "CT"), ("S", "CG"), ("W", "AT"),
+    ("K", "GT"), ("M", "AC"), ("B", "CGT"), ("D", "AGT"),
+    ("H", "ACT"), ("V", "ACG"), ("N", "ACGT"),
+])
+def test_gc_iupac_matches_concrete_bases(code, bases):
+    expected = sum(base in "GC" for base in bases) / len(bases)
+    assert Sequence(seq=code + code.lower()).gc_iupac == pytest.approx(expected)

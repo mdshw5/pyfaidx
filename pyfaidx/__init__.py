@@ -323,15 +323,14 @@ class Sequence(object):
         """ Return the GC content of seq as a float, accounting for IUPAC ambiguity 
         >>> x = Sequence(name='chr1', seq='NMRATCGTA')
         >>> y = round(x.gc_iupac, 2)
-        >>> y == 0.36
+        >>> y == 0.39
         True
         """
         trimSeq = re.sub(r'[^ACGTMRWSYKVHDBN]', '', self.seq.upper())
-        gc =  sum(trimSeq.count(i) for i in ['S','C','G']) 
-        gc += sum(trimSeq.count(i) for i in ['B','V']) * 0.67
-        gc += sum(trimSeq.count(i) for i in ['M','R','Y','K']) * 0.5
-        gc += sum(trimSeq.count(i) for i in ['H','D']) * 0.33
-        gc += trimSeq.count('N') * 0.25
+        gc = sum(trimSeq.count(i) for i in 'SCG')
+        gc += sum(trimSeq.count(i) for i in 'BV') * (2 / 3)
+        gc += sum(trimSeq.count(i) for i in 'MRYKN') * 0.5
+        gc += sum(trimSeq.count(i) for i in 'HD') / 3
         return gc / len(trimSeq)
 
 
