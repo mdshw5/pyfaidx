@@ -17,7 +17,7 @@ from itertools import islice, zip_longest
 from math import ceil
 from os.path import getmtime
 from tempfile import TemporaryFile
-from threading import Lock
+from threading import RLock
 
 try:
     from importlib.metadata import version
@@ -575,7 +575,7 @@ class Faidx(object):
         self.one_based_attributes = one_based_attributes
         self.sequence_always_upper = sequence_always_upper
         self.index = OrderedDict()
-        self.lock = Lock()
+        self.lock = RLock()
         self.buffer = dict((('seq', None), ('name', None), ('start', None),
                             ('end', None)))
         if not read_ahead or isinstance(read_ahead, int):
@@ -922,23 +922,26 @@ class Faidx(object):
         return self.buffer['seq'][i_start:max(i_start, i_end)]
 
     def fill_buffer(self, name, start, end):
-        try:
-            seq = self.from_file(name, start, end)
-            self.buffer['seq'] = seq
-            self.buffer['start'] = start
-            self.buffer['end'] = end
-            self.buffer['name'] = name
-        except FetchError:
-            pass
+        with self.lock:
+            try:
+                seq = self.from_file(name, start, end)
+                self.buffer['seq'] = seq
+                self.buffer['start'] = start
+                self.buffer['end'] = end
+                self.buffer['name'] = name
+            except FetchError:
+                pass
 
     def fetch(self, name, start, end):
-        if self.read_ahead and not (name, start, end) in self:
-            self.fill_buffer(name, start, end + self.read_ahead)
+        # Keep the cache lookup, refill and slice in the same critical section.
+        with self.lock:
+            if self.read_ahead and not (name, start, end) in self:
+                self.fill_buffer(name, start, end + self.read_ahead)
 
-        if (name, start, end) in self:
-            seq = self.from_buffer(start, end)
-        else:
-            seq = self.from_file(name, start, end)
+            if (name, start, end) in self:
+                seq = self.from_buffer(start, end)
+            else:
+                seq = self.from_file(name, start, end)
 
         return self.format_seq(seq, name, start, end)
 
