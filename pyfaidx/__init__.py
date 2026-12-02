@@ -613,7 +613,7 @@ class Faidx(object):
                     gzi_exists = self._gzi_fs.exists(self.gzi_indexname)
             else:
                 gzi_exists = False
-            if self._bgzf and not gzi_exists:
+            if self._bgzf and build_index and not gzi_exists:
                 # Always rebuild .fai if .gzi is missing for BGZF
                 try:
                     self.build_index()
@@ -650,12 +650,16 @@ class Faidx(object):
                                     and gzi_mtime < f_mtime)
                 if gzi_exists and not gzi_is_stale:
                     self.read_gzi()
-                elif gzi_exists and not rebuild:
+                elif gzi_exists and (not build_index or not rebuild):
                     warnings.warn("BGZF Index file {0} is older than FASTA file {1}.".format(self.gzi_indexname, self.filename), RuntimeWarning)
                     self.read_gzi()
-                else:
+                elif build_index:
                     self.build_gzi()
                     self.write_gzi()
+                else:
+                    self.file.close()
+                    raise IndexNotFoundError(
+                        "Could not read BGZF index file %s" % self.gzi_indexname)
 
             try:
                 self.read_fai()
