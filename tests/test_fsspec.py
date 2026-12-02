@@ -76,3 +76,28 @@ def test_bgzf_existing_gzi_on_filesystem_without_mtime(tmp_path):
     with pytest.warns(UserWarning, match='assuming index is current'):
         with Fasta(fsspec.core.OpenFile(NoMtimeFileSystem(), path, mode='rb')) as fasta:
             assert str(fasta['a']) == 'ACGTACGT'
+
+
+def test_rebuild_local_index_for_newer_tar_member(tmp_path):
+    import io
+    import tarfile
+
+    path = tmp_path / 'records.fa'
+    path.write_bytes(b'>a\nAAAA\n>b\nCCCC\n')
+    index = tmp_path / 'records.fai'
+    with Fasta(path, indexname=index) as fasta:
+        assert str(fasta['b']) == 'CCCC'
+    os.utime(index, (1000, 1000))
+
+    updated = b'>a\nAAAAAAAAAAAA\n>b\nCCCC\n'
+    archive = tmp_path / 'records.tar'
+    with tarfile.open(archive, 'w') as tar:
+        member = tarfile.TarInfo('records.fa')
+        member.mtime = 2000
+        member.size = len(updated)
+        tar.addfile(member, io.BytesIO(updated))
+
+    with archive.open('rb') as handle:
+        fs = fsspec.filesystem('tar', fo=handle)
+        with Fasta(OpenFile(fs, 'records.fa', mode='rb'), indexname=index) as fasta:
+            assert str(fasta['b']) == 'CCCC'
