@@ -64,6 +64,8 @@ def write_sequence(args):
         if args.split_files:  # open output file based on sequence name
             filename = '.'.join(str(e) for e in (name, start, end, ext) if e)
             filename = get_valid_filename(filename)
+            if os.path.exists(filename) and os.path.samefile(filename, args.fasta):
+                raise ValueError("Split output %r would overwrite the input FASTA." % filename)
             outfile = open(filename, 'w')
         elif args.out:
             outfile = args.out
