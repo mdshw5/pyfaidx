@@ -1070,9 +1070,9 @@ class Faidx(object):
     def get_long_name(self, rname):
         """ Return the full sequence defline and description. External method using the self.index """
         index_record = self.index[rname]
-        if self._bgzf:
-            return self._long_name_from_bgzf(index_record)
-        else:
+        with self.lock:
+            if self._bgzf:
+                return self._long_name_from_bgzf(index_record)
             return self._long_name_from_index_record(index_record)
 
     def _long_name_from_index_record(self, index_record):
