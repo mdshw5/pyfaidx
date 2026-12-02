@@ -1718,7 +1718,7 @@ def getmtime_fsspec(path, fs):
             mtime = f_info['created']
         else:
             return None
-    if isinstance(mtime, float):
+    if isinstance(mtime, (int, float)):
         return mtime
     elif isinstance(mtime, str):
         return datetime.datetime.fromisoformat(mtime.replace("Z", "+00:00")).timestamp()
