@@ -214,3 +214,56 @@ class TestFastaIntIndex(TestCase):
         self.assertEqual(thread_write_seq_map, ref_seq_map)
         self.assertEqual(thread_read_seq_map, ref_seq_map)
 
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+def test_long_name_during_sequence_fetch(tmp_path, monkeypatch, compressed):
+    from concurrent.futures import ThreadPoolExecutor
+
+    raw = b">a first header\nAAAA\n>b second header\nCCCC\n"
+    path = tmp_path / ("records.fa.gz" if compressed else "records.fa")
+    if compressed:
+        bgzf = pytest.importorskip("Bio.bgzf")
+        with bgzf.BgzfWriter(str(path), "wb") as out:
+            out.write(raw)
+    else:
+        path.write_bytes(raw)
+
+    with Fasta(path, as_raw=True) as fasta:
+        index = fasta.faidx
+        lock, seek = index.lock, index.file.seek
+        sequence_thread = threading.current_thread()
+        positioned = threading.Event()
+        blocked_or_done = threading.Event()
+
+        class ObservedLock:
+            def __enter__(self):
+                if not lock.acquire(blocking=False):
+                    blocked_or_done.set()
+                    lock.acquire()
+
+            def __exit__(self, *exc):
+                lock.release()
+
+        def pause_after_sequence_seek(offset):
+            pos = seek(offset)
+            if threading.current_thread() is sequence_thread:
+                positioned.set()
+                assert blocked_or_done.wait(5)
+            return pos
+
+        def read_header():
+            assert positioned.wait(5)
+            try:
+                return fasta["a"].long_name
+            finally:
+                blocked_or_done.set()
+
+        # Pause the sequence read after its seek. Resume when the competing
+        # header read has either finished or blocked on the shared lock.
+        monkeypatch.setattr(index, "lock", ObservedLock())
+        monkeypatch.setattr(index.file, "seek", pause_after_sequence_seek)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            header = pool.submit(read_header)
+            assert fasta["b"][:] == "CCCC"
+            assert header.result(timeout=5) == "a first header"
