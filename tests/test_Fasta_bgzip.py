@@ -369,3 +369,44 @@ def test_bgzf_empty_slice_at_64k_eof_boundary(tmp_path):
         rlen = len(fa['chr1'])
         assert str(fa['chr1'][rlen:rlen]) == ''
         assert str(fa['chr1'][-4:]) == 'GTAC'
+
+
+@pytest.mark.parametrize("have_fai,have_gzi", [
+    (False, False), (True, False), (False, True), (True, True),
+])
+def test_bgzf_build_index_false(tmp_path, have_fai, have_gzi):
+    from pyfaidx import IndexNotFoundError
+    bgzf = pytest.importorskip("Bio.bgzf")
+    path = tmp_path / "seq.fa.gz"
+    with bgzf.BgzfWriter(str(path), "wb") as out:
+        out.write(b">chr1\nACGT\n")
+    fai = tmp_path / "custom.fai"
+    gzi = tmp_path / "custom.gzi"
+    if have_fai:
+        fai.write_bytes(b"chr1\t4\t6\t4\t5\n")
+    if have_gzi:
+        gzi.write_bytes(bytes(8))  # one data block, no additional offsets
+    options = dict(indexname=fai, gzi_indexname=gzi, build_index=False)
+    if have_fai and have_gzi:
+        with Fasta(path, **options) as fa:
+            assert str(fa["chr1"][:]) == "ACGT"
+    else:
+        with pytest.raises(IndexNotFoundError):
+            Fasta(path, **options)
+    assert fai.exists() == have_fai
+    assert gzi.exists() == have_gzi
+
+
+def test_bgzf_build_index_false_preserves_stale_gzi(tmp_path):
+    bgzf = pytest.importorskip("Bio.bgzf")
+    path = tmp_path / "seq.fa.gz"
+    with bgzf.BgzfWriter(str(path), "wb") as out:
+        out.write(b">chr1\nACGT\n")
+    with Fasta(path):
+        pass
+    gzi = tmp_path / "seq.fa.gz.gzi"
+    os.utime(gzi, (100, 100))
+    before = gzi.stat().st_mtime_ns
+    with Fasta(path, build_index=False) as fa:
+        assert str(fa["chr1"][:]) == "ACGT"
+    assert gzi.stat().st_mtime_ns == before
