@@ -307,13 +307,13 @@ def overlap_variants(tmp_path):
         "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS\n"
     )
 
-    def make(records, **kwargs):
+    def make(records, gt="1/1", **kwargs):
         vcf = tmp_path / "variants_{}.vcf".format(len(created))
         created.append(vcf)
         vcf.write_text(
             header
             + "".join(
-                "chr\t{}\t.\t{}\t{}\t.\tPASS\t.\tGT\t1/1\n".format(pos, ref, alt)
+                "chr\t{}\t.\t{}\t{}\t.\tPASS\t.\tGT\t{}\n".format(pos, ref, alt, gt)
                 for pos, ref, alt in records
             )
         )
@@ -427,3 +427,21 @@ def test_snp_consensus_falls_back_for_non_latin1(tmp_path):
     pysam.tabix_index(compressed, preset="vcf", force=True)
     with FastaVariant(str(reference), compressed, sample="S", as_raw=True) as fasta:
         assert fasta["chr"][:] == "ATGT\u03a9ACGT"
+
+
+@pytest.mark.parametrize("alt,gt,base,sites", [
+    ("A,<NON_REF>", "0/1", "A", (2,)),
+    ("<DEL>,A", "0/2", "A", (2,)),
+    ("A,<NON_REF>", "0/2", "C", ()),
+    ("A,<NON_REF>", "0/0", "C", ()),
+    ("*", "1/1", "*", (2,)),
+    ("*,A", "1/1", "*", (2,)),
+    ("*,<NON_REF>", "1/1", "C", ()),
+    ("a", "1/1", "C", ()),
+    ("a,<NON_REF>", "1/1", "C", ()),
+    ("A,CT", "0/1", "C", ()),
+    ("A,CT,<NON_REF>", "0/1", "C", ()),
+])
+def test_snp_mode_symbolic_alt(overlap_variants, alt, gt, base, sites):
+    with overlap_variants([(2, "C", alt)], gt=gt, as_raw=True, indels=False) as fasta:
+        assert (fasta["chr"][1:2], fasta["chr"].variant_sites) == (base, sites)
