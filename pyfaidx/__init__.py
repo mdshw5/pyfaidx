@@ -1512,6 +1512,25 @@ class FastaVariant(Fasta):
             return False
         return alt_upper.startswith(ref_upper) or ref_upper.startswith(alt_upper)
 
+    def _has_called_snp_with_symbolic_alt(self, record):
+        """Can ignoring angle-bracket ALTs recover a called SNP at this site?"""
+        if len(record.REF) != 1 or len(record.ALT) < 2:
+            return False
+        from vcf.model import _SV
+
+        literals = [alt for alt in record.ALT if not isinstance(alt, _SV)]
+        if not literals or len(literals) == len(record.ALT):
+            return False
+        # PyVCF accepts uppercase bases and '*' in an ordinary SNP record.
+        bases = ('A', 'C', 'G', 'T', 'N')
+        if any(alt not in bases and alt != '*' for alt in literals):
+            return False
+        sample = record.genotype(self.sample)
+        if sample.gt_type not in self.gt_type:
+            return False
+        index = self._called_alt_index(sample)
+        return 0 < index <= len(record.ALT) and record.ALT[index - 1] in bases
+
     def _snp_variants(self, name, start, end):
         """Yield 1-based SNP positions and alleles for a 0-based VCF query."""
         try:
@@ -1522,7 +1541,7 @@ class FastaVariant(Fasta):
             raise
 
         for record in variants:
-            if not record.is_snp:
+            if not record.is_snp and not self._has_called_snp_with_symbolic_alt(record):
                 continue
             sample = record.genotype(self.sample)
             if sample.gt_type in self.gt_type and (
