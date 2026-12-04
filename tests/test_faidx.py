@@ -29,6 +29,20 @@ def test_split_entry():
     os.remove('KF435150.1.fasta')
 
 
+@pytest.mark.parametrize('hardlink', [False, True])
+def test_split_files_protects_input_fasta(tmp_path, monkeypatch, hardlink):
+    monkeypatch.chdir(tmp_path)
+    fasta = tmp_path / ('reference.fa' if hardlink else 'chr1.fa')
+    original = b'>chr1 description\nACGT\n>chr2\nTTAA\n'
+    fasta.write_bytes(original)
+    if hardlink:
+        os.link(fasta, tmp_path / 'chr1.fa')
+
+    with pytest.raises(ValueError, match='would overwrite the input FASTA'):
+        main(['--split-files', str(fasta)])
+    assert fasta.read_bytes() == original
+
+
 def test_split_nucleotide_headers(tmp_path, monkeypatch):
     fasta = tmp_path / 'reference.fa'
     fasta.write_bytes(b'>test\nAACG\n>other\nTTN\n')
