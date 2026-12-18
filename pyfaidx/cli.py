@@ -4,7 +4,7 @@ import argparse
 import sys
 import os.path
 import re
-from pyfaidx import Fasta, Sequence, wrap_sequence, FetchError, ucsc_split, bed_split, get_valid_filename
+from pyfaidx import Fasta, wrap_sequence, FetchError, ucsc_split, bed_split, get_valid_filename
 from collections import defaultdict
 from operator import itemgetter
 from heapq import nlargest
@@ -155,26 +155,12 @@ def transform_sequence(args, fasta, name, start=None, end=None, reverse_compleme
       # first handle case where the output does not require sequence retrieval   
     if args.no_output:
         return
-    elif args.transform == 'bed':
-        if start is None and end is None:
-            return '{name}\t{start}\t{end}\n'.format(name=name, start=0, end=len(fasta[name]))
-        else:
-            s_proxy = Sequence(name=name,
-                               seq=''.join(['N',] * len(fasta[name])),
-                               start=1,
-                               end=len(fasta[name]))
-            s_proxy = s_proxy[start:end]
-            return '{name}\t{start}\t{end}\n'.format(name=s_proxy.name, start=s_proxy.start - 1 , end=s_proxy.end)
-    elif args.transform == 'chromsizes':
-        if start is None and end is None:
-            return '{name}\t{length}\n'.format(name=name, length=len(fasta[name]))
-        else:
-            s_proxy = Sequence(name=name,
-                               seq=''.join(['N',] * len(fasta[name])),
-                               start=1,
-                               end=len(fasta[name]))
-            s_proxy = s_proxy[start:end]
-            return '{name}\t{length}\n'.format(name=s_proxy.name, length=len(s_proxy))
+    elif args.transform in ('bed', 'chromsizes'):
+        # Match sequence slicing without materializing a chromosome of Ns.
+        start, end, _ = slice(start, end).indices(len(fasta[name]))
+        if args.transform == 'bed':
+            return '{name}\t{start}\t{end}\n'.format(name=name, start=start, end=end)
+        return '{name}\t{length}\n'.format(name=name, length=max(0, end - start))
     s = fasta[name][start:end]
     if reverse_complement:
         s = -s
