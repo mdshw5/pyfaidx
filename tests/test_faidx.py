@@ -285,6 +285,40 @@ def test_faidx_sequence_masking_case():
     os.remove(temp_fasta_name)
 
 
+def test_faidx_sequence_masking_default_whole_file(tmp_path):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nATCG\n>chr2\nGGCC\n>chr1:1-2\nGGCC\n')
+    main(['--mask-with-default-seq', '--default-seq', 'X', str(fasta)])
+    assert fasta.read_bytes() == b'>chr1\nXXXX\n>chr2\nXXXX\n>chr1:1-2\nXXXX\n'
+
+
+def test_faidx_sequence_masking_case_whole_file(tmp_path):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nATCG\n>chr2\nGGCC\n>chr1:1-2\nGGCC\n')
+    main(['--mask-by-case', str(fasta)])
+    assert fasta.read_bytes() == b'>chr1\natcg\n>chr2\nggcc\n>chr1:1-2\nggcc\n'
+
+
+@pytest.mark.parametrize('options, expected', [
+    (['-m', '-g', 'chr1'], b'>chr1\nNNNN\n>chr2\nGGCC\n'),
+    (['-M', '-g', 'chr1'], b'>chr1\natcg\n>chr2\nGGCC\n'),
+    (['-m', '-v', '-g', 'chr1'], b'>chr1\nATCG\n>chr2\nNNNN\n'),
+    (['-M', '-v', '-g', 'chr1'], b'>chr1\nATCG\n>chr2\nggcc\n'),
+])
+def test_faidx_mask_whole_file_respects_filter(tmp_path, options, expected):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nATCG\n>chr2\nGGCC\n')
+    main(options + [str(fasta)])
+    assert fasta.read_bytes() == expected
+
+
+def test_faidx_mask_explicit_region_ignores_filter(tmp_path):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nATCG\n>chr2\nGGCC\n')
+    main(['-m', '-g', 'chr1', str(fasta), 'chr2:1-2'])
+    assert fasta.read_bytes() == b'>chr1\nATCG\n>chr2\nNNCC\n'
+
+
 @pytest.mark.parametrize('transform', ['bed', 'chromsizes', 'nucleotide', 'transposed'])
 def test_faidx_transform_no_output(tmp_path, capsys, transform):
     fasta = tmp_path / 'reference.fa'

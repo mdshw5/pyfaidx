@@ -585,6 +585,9 @@ Examples:
     $ faidx -M --bed regions.bed tests/data/genes.fasta
     ### Modifies tests/data/genes.fasta by masking regions using lowercase characters ###
 
+    $ faidx -m -g chr1 tests/data/genes.fasta
+    ### With no regions, -m/-M masks the whole file in place, only the records selected by -g/-v ###
+
     $ faidx -e "lambda x: x.split('.')[0]" tests/data/genes.fasta -i bed
     AB821309	1	3510
     KF435150	1	481

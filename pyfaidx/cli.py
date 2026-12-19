@@ -23,15 +23,21 @@ def detect_fasta_newline(filepath):
                     return '\r'
     return '\n'  # fallback
 
+def build_filt_function(args):
+    filt_function = re.compile(args.regex).search
+
+    if args.invert_match:
+        filt_function = lambda x: not re.compile(args.regex).search(x)
+
+    return filt_function
+
+
 def write_sequence(args):
     _, ext = os.path.splitext(args.fasta)
     if ext:
         ext = ext[1:]  # remove the dot from extension
 
-    filt_function = re.compile(args.regex).search
-
-    if args.invert_match:
-        filt_function = lambda x: not re.compile(args.regex).search(x)
+    filt_function = build_filt_function(args)
 
     fasta = Fasta(args.fasta, default_seq=args.default_seq, key_function=eval(args.header_function), strict_bounds=not args.lazy, split_char=args.delimiter, filt_function=filt_function, read_long_names=args.long_names, rebuild=not args.no_rebuild, duplicate_action=args.duplicates_action)
 
@@ -123,6 +129,10 @@ def mask_sequence(args):
                read_long_names=args.long_names, split_char=args.delimiter,
                duplicate_action=args.duplicates_action) as fasta:
         regions_to_fetch, split_function = split_regions(args)
+        if not regions_to_fetch:
+            filt_function = build_filt_function(args)
+            regions_to_fetch = [name for name in fasta.keys() if filt_function(name)]
+            split_function = lambda name: (name, None, None)
 
         for region in regions_to_fetch:
             rname, start, end = split_function(region)
