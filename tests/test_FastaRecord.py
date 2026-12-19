@@ -136,6 +136,18 @@ def test_unpadded_length_all_n_and_empty(tmp_path, as_raw):
         assert fasta['single_base'].unpadded_len == 1
         assert fasta['padded'].unpadded_len == 4
 
+@pytest.mark.parametrize("as_raw", [False, True])
+def test_unpadded_length_stops_at_first_non_n(tmp_path, as_raw):
+    from unittest.mock import patch
+
+    filename = tmp_path / "padded.fasta"
+    filename.write_text(">padded\nNnAC\nNNNN\nGTnN\n")
+    with Fasta(str(filename), as_raw=as_raw) as fasta:
+        with patch.object(fasta, "get_seq", wraps=fasta.get_seq) as fetch:
+            assert fasta["padded"].unpadded_len == 8
+            assert fetch.call_count == 2
+
+
 def test_numpy_array(remove_index):
     """ Test the __array_interface__ """
     import numpy

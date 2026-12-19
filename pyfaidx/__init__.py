@@ -1199,33 +1199,15 @@ class FastaRecord(object):
         https://github.com/Illumina/hap.py/blob/master/src/c%2B%2B/lib/tools/Fasta.cpp#L284
         """
         length = len(self)
-        if length == 0:
-            return 0
-        stop = False
-        for line in iter(self):
-            if stop:
-                break
-            if isinstance(line, Sequence):
-                line = line.seq
-            for base in line.upper():
-                if base == 'N':
-                    length -= 1
-                else:
-                    stop = True
-                    break
-        if length == 0:
-            return 0
-        stop = False
-        for line in reversed(self):
-            if stop:
-                break
-            if isinstance(line, Sequence):
-                line = line.seq
-            for base in line.upper():
-                if base == 'N':
-                    length -= 1
-                else:
-                    stop = True
+        # Both iterators yield lines starting at the end being trimmed.
+        for lines in (iter(self), reversed(self)):
+            if length == 0:
+                return 0
+            for line in lines:
+                seq = str(line)
+                trimmed = seq.lstrip('Nn')
+                length -= len(seq) - len(trimmed)
+                if trimmed:
                     break
         return length
 
