@@ -312,6 +312,13 @@ def test_faidx_mask_whole_file_respects_filter(tmp_path, options, expected):
     assert fasta.read_bytes() == expected
 
 
+def test_faidx_mask_whole_file_filter_skips_excluded_duplicates(tmp_path):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nATCG\n>chr2\nGGCC\n>chr2\nTTAA\n')
+    main(['-m', '-g', '^chr1$', str(fasta)])
+    assert fasta.read_bytes() == b'>chr1\nNNNN\n>chr2\nGGCC\n>chr2\nTTAA\n'
+
+
 def test_faidx_mask_explicit_region_ignores_filter(tmp_path):
     fasta = tmp_path / 'reference.fa'
     fasta.write_bytes(b'>chr1\nATCG\n>chr2\nGGCC\n')

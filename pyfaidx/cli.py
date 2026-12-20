@@ -125,13 +125,15 @@ def fetch_sequence(args, fasta, name, start=None, end=None, reverse_complement=F
 
 
 def mask_sequence(args):
+    regions_to_fetch, split_function = split_regions(args)
+    whole_file = not regions_to_fetch
+    filt_function = build_filt_function(args) if whole_file else lambda x: True
     with Fasta(args.fasta, mutable=True, key_function=eval(args.header_function),
                read_long_names=args.long_names, split_char=args.delimiter,
+               filt_function=filt_function,
                duplicate_action=args.duplicates_action) as fasta:
-        regions_to_fetch, split_function = split_regions(args)
-        if not regions_to_fetch:
-            filt_function = build_filt_function(args)
-            regions_to_fetch = [name for name in fasta.keys() if filt_function(name)]
+        if whole_file:
+            regions_to_fetch = list(fasta.keys())
             split_function = lambda name: (name, None, None)
 
         for region in regions_to_fetch:
