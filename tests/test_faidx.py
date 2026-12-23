@@ -2,7 +2,7 @@ import os
 import filecmp
 import pytest
 from pyfaidx import BedError, FetchError, FastaNotFoundError, Fasta, Faidx
-from pyfaidx.cli import main
+from pyfaidx.cli import detect_fasta_newline, main
 from tempfile import NamedTemporaryFile
 
 path = os.path.dirname(__file__)
@@ -53,6 +53,28 @@ def test_split_nucleotide_headers(tmp_path, monkeypatch):
     header = 'name\tstart\tend\tA\tT\tC\tG\tN\tothers\n'
     assert (tmp_path / 'test.fa').read_text() == header + 'test\t1\t4\t2\t0\t1\t1\t0\t0\n'
     assert (tmp_path / 'other.fa').read_text() == header + 'other\t1\t3\t0\t2\t0\t0\t1\t0\n'
+
+
+def test_detect_newline_of_crlf_bgzf(tmp_path):
+    from Bio import bgzf
+
+    fasta = str(tmp_path / 'reference.fa.gz')
+    with bgzf.BgzfWriter(fasta, 'wb') as handle:
+        handle.write(b'>chr1\r\nACGTACGTAC\r\nGGGG\r\n')
+
+    assert detect_fasta_newline(fasta) == '\r\n'
+
+
+def test_crlf_input_keeps_crlf_sequence_lines(tmp_path, monkeypatch):
+    fasta = tmp_path / 'crlf.fa'
+    fasta.write_bytes(b'>chr1\r\nACGTACGTAC\r\nGGGG\r\n')
+    monkeypatch.chdir(tmp_path)
+
+    main(['--split-files', str(fasta), 'chr1'])
+
+    output = (tmp_path / 'chr1.fa').read_bytes()
+    assert output.endswith(b'ACGTACGTAC\r\nGGGG\r\n')
+    assert b'\r\r\n' not in output
 
 
 def test_long_names_with_coordinates(tmp_path, capsys):

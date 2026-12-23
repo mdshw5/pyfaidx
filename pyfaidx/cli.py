@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import argparse
+import gzip
 import sys
 import os.path
 import re
@@ -12,7 +13,8 @@ from itertools import repeat
 
 def detect_fasta_newline(filepath):
     """Detect the newline style used in a FASTA file by reading the first non-header line."""
-    with open(filepath, 'rb') as f:
+    opener = gzip.open if filepath.lower().endswith(('.gz', '.bgz')) else open
+    with opener(filepath, 'rb') as f:
         for line in f:
             if not line.startswith(b'>'):
                 if line.endswith(b'\r\n'):
@@ -114,6 +116,8 @@ def fetch_sequence(args, fasta, name, start=None, end=None, reverse_complement=F
         else:
             yield ''.join(['>', sequence.name, '\n'])
     newline = detect_fasta_newline(args.fasta)
+    if newline == os.linesep:
+        newline = '\n'  # the text mode output translates it to os.linesep
     for line in wrap_sequence(line_len, sequence.seq, newline=newline):
         yield line
 
