@@ -35,9 +35,10 @@ def write_sequence(args):
 
     fasta = Fasta(args.fasta, default_seq=args.default_seq, key_function=eval(args.header_function), strict_bounds=not args.lazy, split_char=args.delimiter, filt_function=filt_function, read_long_names=args.long_names, rebuild=not args.no_rebuild, duplicate_action=args.duplicates_action)
 
-    regions_to_fetch, split_function = split_regions(args)
+    regions_to_fetch, split_function = split_regions(args, fasta)
     if not regions_to_fetch:
         regions_to_fetch = fasta.keys()
+        split_function = lambda name: (name, None, None)
 
     header = False
     for region in regions_to_fetch:
@@ -122,7 +123,7 @@ def mask_sequence(args):
     with Fasta(args.fasta, mutable=True, key_function=eval(args.header_function),
                read_long_names=args.long_names, split_char=args.delimiter,
                duplicate_action=args.duplicates_action) as fasta:
-        regions_to_fetch, split_function = split_regions(args)
+        regions_to_fetch, split_function = split_regions(args, fasta)
 
         for region in regions_to_fetch:
             rname, start, end = split_function(region)
@@ -141,13 +142,20 @@ def mask_sequence(args):
                 fasta[rname][start:end] = str(fasta[rname][start:end]).lower()
 
 
-def split_regions(args):
+def split_regions(args, fasta):
+    def split_name_or_region(region):
+        name, start, end = ucsc_split(region)
+        # a record name wins unless the region is also an interval of a record
+        if region in fasta and (start is None or name not in fasta):
+            return (region, None, None)
+        return (name, start, end)
+
     if args.bed:
         regions_to_fetch = args.bed
         split_function = bed_split
     else:
         regions_to_fetch = args.regions
-        split_function = ucsc_split
+        split_function = split_name_or_region
     return (regions_to_fetch, split_function)
 
 

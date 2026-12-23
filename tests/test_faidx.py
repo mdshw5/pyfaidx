@@ -370,3 +370,41 @@ def test_mask_uses_header_function(tmp_path, capsys, mask, expected, headers, op
 
     main(options + [mask, str(fasta), 'chr1:2-3'])
     assert fasta.read_bytes() == template % (headers[0], expected, headers[1])
+
+
+@pytest.mark.parametrize('records, region, expected', [
+    (['HLA-A*01:02'], 'HLA-A*01:02', '>HLA-A*01:02\nACGTACGT\n'),
+    (['HLA-A*01:02'], 'HLA-A*01:02:1-4', '>HLA-A*01:02:1-4\nACGT\n'),
+    (['a:b:c'], 'a:b:c', '>a:b:c\nACGTACGT\n'),
+    (['a:b:c'], 'a:b:c:1-4', '>a:b:c:1-4\nACGT\n'),
+    (['chr1:1-4'], 'chr1:1-4', '>chr1:1-4\nACGTACGT\n'),
+    (['a', 'a:b'], 'a:b', '>a:b\nTTTTGGGG\n'),
+    (['chr1', 'chr1:1-4'], 'chr1:1-4', '>chr1:1-4\nACGT\n'),
+])
+def test_region_with_colon_in_record_name(tmp_path, capsys, records, region, expected):
+    fasta = tmp_path / 'reference.fa'
+    sequences = ['ACGTACGT', 'TTTTGGGG']
+    text = ''.join('>%s\n%s\n' % item for item in zip(records, sequences))
+    fasta.write_bytes(text.encode())
+
+    main([str(fasta), region])
+
+    assert capsys.readouterr().out == expected
+
+
+def test_all_records_are_fetched_by_whole_name(tmp_path, capsys):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGT\n>chr1:1-4\nTTTT\n')
+
+    main([str(fasta)])
+
+    assert capsys.readouterr().out == '>chr1\nACGTACGT\n>chr1:1-4\nTTTT\n'
+
+
+def test_mask_record_with_colon_in_name(tmp_path):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>HLA-A*01:02\nACGT\n')
+
+    main(['-M', str(fasta), 'HLA-A*01:02'])
+
+    assert fasta.read_bytes() == b'>HLA-A*01:02\nacgt\n'

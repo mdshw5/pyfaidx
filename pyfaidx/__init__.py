@@ -1785,7 +1785,7 @@ def bed_split(bed_entry):
 
 def ucsc_split(region):
     try:
-        rname, interval = region.split(':')
+        rname, interval = region.rsplit(':', 1)
     except ValueError:
         rname = region
         interval = None
@@ -1794,6 +1794,8 @@ def ucsc_split(region):
         start, end = (int(start) - 1, int(end))
     except (AttributeError, ValueError):
         start, end = (None, None)
+        if ':' in rname:
+            rname = region
     return (rname, start, end)
 
 
