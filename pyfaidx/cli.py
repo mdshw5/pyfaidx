@@ -97,14 +97,10 @@ def write_sequence(args):
 
 
 def fetch_sequence(args, fasta, name, start=None, end=None, reverse_complement=False):
-    try:
-        line_len = fasta.faidx.index[name].lenc
-        sequence = fasta[name][start:end]
-        if reverse_complement:
-            sequence = -sequence
-    except KeyError:
-        warn_not_found(name)
-        return
+    line_len = fasta.faidx.index[name].lenc
+    sequence = fasta[name][start:end]
+    if reverse_complement:
+        sequence = -sequence
     if args.complement:
         sequence = sequence.complement
     if args.reverse:
