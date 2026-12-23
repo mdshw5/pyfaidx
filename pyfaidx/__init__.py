@@ -802,17 +802,21 @@ class Faidx(object):
                             offset += line_blen
                             thisoffset = offset
                         else:  # check line and advance offset
+                            full_blen = line_blen
                             if not blen:
                                 blen = line_blen
+                            # count the newline that an unterminated line lacks
+                            elif line_clen and not line.endswith('\n'):
+                                full_blen = line_clen + blen - clen
                             if not clen:
                                 clen = line_clen
                             # only one short line should be allowed
                             # before we hit the next header, and it
                             # should be the last line in the entry
-                            if line_blen != blen or line_blen == 1:
+                            if full_blen != blen or line_blen == 1:
                                 recorded_blen = (
                                     1 if line_clen == 0 and line_blen == 2
-                                    else line_blen)
+                                    else full_blen)
                                 bad_lines.append((i, recorded_blen))
                             offset += line_blen
                             rlen += line_clen
@@ -1827,7 +1831,7 @@ def check_bad_lines(rname, bad_lines, i, blen=None):
         if bad_lines[0][0] == i:  # must not be last line
             return False
         elif (bad_lines[1][0] == i
-              and bad_lines[1][1] in (1, 2)):  # blank last line
+              and bad_lines[1][1] == 1):  # blank last line
             if bad_lines[0][0] + 1 == i:
                 if blen is None:
                     if bad_lines[0][1] > 1:
