@@ -29,6 +29,30 @@ def test_split_entry():
     os.remove('KF435150.1.fasta')
 
 
+@pytest.mark.parametrize('options, expected, masked', [
+    (['-i', 'bed'], ['chr1\t0\t4', 'chr2\t0\t4'], None),
+    (['-i', 'chromsizes'], ['chr1\t4', 'chr2\t4'], None),
+    (['-i', 'nucleotide'], ['name\tstart\tend\tA\tT\tC\tG\tN\tothers',
+                            'chr1\t1\t4\t1\t1\t1\t1\t0\t0',
+                            'chr2\t1\t4\t2\t2\t0\t0\t0\t0'], None),
+    (['-i', 'transposed'], ['chr1\t1\t4\tACGT', 'chr2\t1\t4\tTTAA'], None),
+    (['-a', '1,100'], ['>chr1', 'ACGT', '>chr2', 'TTAA'], None),
+    (['-m'], [], (b'NNNN', b'NNNN')),
+    (['-M'], [], (b'acgt', b'ttaa')),
+])
+def test_unknown_name_is_skipped(tmp_path, capsys, options, expected, masked):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGT\n>chr2\nTTAA\n')
+
+    main(options + [str(fasta), 'chr1', 'chrUn', 'chr2'])
+
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == expected
+    assert captured.err == 'warning: chrUn not found in file\n'
+    if masked:
+        assert fasta.read_bytes() == b'>chr1\n%s\n>chr2\n%s\n' % masked
+
+
 @pytest.mark.parametrize('hardlink', [False, True])
 def test_split_files_protects_input_fasta(tmp_path, monkeypatch, hardlink):
     monkeypatch.chdir(tmp_path)
