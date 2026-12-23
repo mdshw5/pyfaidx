@@ -13,6 +13,15 @@ def remove_index():
     except EnvironmentError:
         pass  # some tests may delete this file
     
+def test_negative_integer_index(tmp_path):
+    path = tmp_path / 'two.fa'
+    path.write_bytes(b'>first\nACGT\n>last\nTTAA\n')
+    with Fasta(str(path)) as fasta:
+        assert str(fasta[-1]) == 'TTAA'
+        assert str(fasta[-2]) == 'ACGT'
+        with pytest.raises(IndexError, match='Index -3 out of range'):
+            fasta[-3]
+
 def test_integer_slice():
     fasta = Fasta('data/genes.fasta')
     expect = fasta['AB821309.1'][:100].seq
