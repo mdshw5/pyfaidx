@@ -25,6 +25,33 @@ def test_version_issue_206():
     import pyfaidx
     assert isinstance(pyfaidx.__version__, str)    
 
+@pytest.mark.parametrize('content', [
+    b'>a\nACG\nTGCA',
+    b'>a\r\nACG\r\nTGCAT',
+    b'>a\nGGG\nAC\nTT',
+    b'>a\nGGG\nA\nC\n>b\nTT\n',
+    b'>a\r\n\r\nAC',
+])
+def test_inconsistent_last_lines_are_rejected(tmp_path, content):
+    fasta = tmp_path / 'bad.fa'
+    fasta.write_bytes(content)
+    with pytest.raises(FastaIndexingError):
+        Fasta(str(fasta))
+
+@pytest.mark.parametrize('content, expected', [
+    (b'>a\nACGT', 'ACGT'),
+    (b'>a\nACG\nT', 'ACGT'),
+    (b'>a\nACG\nTGC', 'ACGTGC'),
+    (b'>a\r\nACG\r\nTGC', 'ACGTGC'),
+    (b'>a\r\nACG\r\nTG\r\n\r\n', 'ACGTG'),
+    (b'>a\nACG\nTG\n\n>b\nA\n', 'ACGTG'),
+])
+def test_consistent_last_lines_are_indexed(tmp_path, content, expected):
+    fasta = tmp_path / 'good.fa'
+    fasta.write_bytes(content)
+    with Fasta(str(fasta)) as genome:
+        assert str(genome['a']) == expected
+
 def test_fetch_genes_writes_lf_on_windows(tmp_path, monkeypatch):
     from Bio import Entrez
     from tests.data.download_gene_fasta import fetch_genes
