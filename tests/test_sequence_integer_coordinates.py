@@ -1,6 +1,6 @@
 import pytest
 
-from pyfaidx import Sequence
+from pyfaidx import Fasta, Sequence
 
 
 @pytest.mark.parametrize('one_based', [False, True])
@@ -44,3 +44,19 @@ def test_integer_outside_sequence_raises(index):
 def test_integer_empty_sequence_raises(index):
     with pytest.raises(IndexError):
         Sequence('chr1', '')[index]
+
+
+@pytest.mark.parametrize('dtype', ['int8', 'int64', 'uint8'])
+def test_numpy_integer_index(tmp_path, dtype):
+    numpy = pytest.importorskip('numpy')
+    path = tmp_path / 'numpy.fa'
+    path.write_bytes(b'>a\n' + b'A' * 299 + b'C\n')
+    index = getattr(numpy, dtype)(1)
+    assert Sequence('a', 'ACGT')[index].seq == 'C'
+    with Fasta(str(path), mutable=True) as fasta:
+        assert fasta['a'][index].seq == 'A'
+        fasta['a'][index] = 'G'
+        assert fasta['a'][:3].seq == 'AGA'
+    if dtype != 'uint8':
+        with Fasta(str(path)) as fasta:
+            assert fasta['a'][getattr(numpy, dtype)(-1)].seq == 'C'
