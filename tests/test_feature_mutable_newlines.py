@@ -42,3 +42,16 @@ def test_mutable_empty_slice_at_start(tmp_path, replacement, rejected):
         else:
             fa['chr1'][:0] = replacement
     assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize('newline', ['\n', '\r\n'])
+@pytest.mark.parametrize('start', [2, 8])  # within a line, across a line break
+def test_mutable_write_sequence_object(tmp_path, newline, start):
+    path = tmp_path / 'mutable.fa'
+    path.write_bytes(newline.join(['>chr1', 'ACGTACGTAC', 'GGTTAA', '']).encode())
+    with Fasta(str(path), mutable=True) as fa:
+        expected = 'ACGTACGTACGGTTAA'
+        value = fa['chr1'][start:start + 4].complement
+        expected = expected[:start] + value.seq + expected[start + 4:]
+        fa['chr1'][start:start + 4] = value
+        assert fa['chr1'][:].seq == expected

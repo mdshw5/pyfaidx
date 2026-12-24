@@ -1046,6 +1046,8 @@ class Faidx(object):
             raise NotImplementedError(
                 "Writing to mutable instances is not implemented for fsspec objects."
             )
+        if isinstance(seq, Sequence):
+            seq = str(seq)
         file_seq, internals = self.from_file(rname, start, end, internals=True)
 
         with self.lock:
