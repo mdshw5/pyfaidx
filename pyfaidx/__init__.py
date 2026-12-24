@@ -33,6 +33,7 @@ except ImportError:
 
 __version__ = version("pyfaidx")
 
+_NON_ACGT = bytes(i for i in range(128) if i not in b'ACGT')
 dna_bases = re.compile(r'([ACTGNactgnYRWSKMDVHBXyrwskmdvhbx]+)')
 
 class KeyFunctionError(ValueError):
@@ -314,9 +315,9 @@ class Sequence(object):
         >>> y == 0.33
         True
         """
-        trimSeq = re.sub(r'[^ACGT]', '', self.seq.upper())
-        gc = sum(trimSeq.count(i) for i in ['G','C'])
-        return gc / len(trimSeq)
+        seq = self.seq.upper().encode('ascii', 'ignore')
+        bases = seq.translate(None, _NON_ACGT)
+        return (bases.count(b'G') + bases.count(b'C')) / len(bases)
 
     @property
     def gc_iupac(self):
