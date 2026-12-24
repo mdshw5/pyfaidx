@@ -15,6 +15,7 @@ import warnings
 from collections import namedtuple
 from itertools import islice, zip_longest
 from math import ceil
+from numbers import Integral
 from os.path import getmtime
 from tempfile import TemporaryFile
 from threading import RLock
@@ -180,7 +181,8 @@ class Sequence(object):
                     end = self_start + slice_stop + correction_factor
             return self.__class__(self.name, self.seq[n], start, end,
                                   self.comp)
-        elif isinstance(n, int):
+        elif isinstance(n, Integral):
+            n = int(n)
             if n < 0:
                 n = len(self) + n
             if not 0 <= n < len(self):
@@ -1150,7 +1152,8 @@ class FastaRecord(object):
                     start = len(self) + start
                 return self._fa.get_seq(self.name, start + 1, stop)[::step]
 
-            elif isinstance(n, int):
+            elif isinstance(n, Integral):
+                n = int(n)
                 if n < 0:
                     n = len(self) + n
                 return self._fa.get_seq(self.name, n + 1, n + 1)
@@ -1270,7 +1273,8 @@ class MutableFastaRecord(FastaRecord):
                     start = len(self) + start
                 self._fa.faidx.to_file(self.name, start + 1, stop, value)
 
-            elif isinstance(n, int):
+            elif isinstance(n, Integral):
+                n = int(n)
                 if n < 0:
                     n = len(self) + n
                 return self._fa.faidx.to_file(self.name, n + 1, n + 1, value)
