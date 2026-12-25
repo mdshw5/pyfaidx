@@ -368,6 +368,7 @@ filter calls, or enable indels.
     Optional PyVCF-style genotype expression in the form ``'FIELD OPERATOR
     VALUE'``, for example ``'GQ > 30'`` or ``'GT == "0/1"'``. Supported
     operators are ``>``, ``<``, ``=``, ``!``, and ``!=``.
+    Calls without a value for the field don't pass ``>`` or ``<``.
 ``indels``
     Apply multibase substitutions and indels in addition to SNPs. Defaults to
     ``False``, preserving the historical SNP-only consensus behavior. When

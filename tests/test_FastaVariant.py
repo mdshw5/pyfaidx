@@ -123,6 +123,51 @@ def test_variant_uses_genotype_alt_allele(multiallelic_input, sample, expected, 
         assert fasta['test'].variant_sites == sites
 
 
+@pytest.fixture
+def missing_quality_input(tmp_path):
+    pysam = pytest.importorskip('pysam')
+    pytest.importorskip('vcf')
+    reference = tmp_path / 'reference.fa'
+    reference.write_text('>test\nAAAAAAAAAA\n')
+    vcf = tmp_path / 'variants.vcf'
+    vcf.write_text(
+        '##fileformat=VCFv4.2\n'
+        '##contig=<ID=test,length=10>\n'
+        '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+        '##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="Genotype Quality">\n'
+        '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tsample\n'
+        'test\t1\t.\tA\tC\t.\tPASS\t.\tGT:GQ\t1/1:99\n'
+        'test\t3\t.\tA\tG\t.\tPASS\t.\tGT:GQ\t1/1:10\n'
+        'test\t5\t.\tA\tT\t.\tPASS\t.\tGT:GQ\t1/1:.\n'
+        'test\t7\t.\tA\tT\t.\tPASS\t.\tGT:GQ\t1/1\n'
+        'test\t9\t.\tA\tT\t.\tPASS\t.\tGT\t1/1\n'
+    )
+    bgzf = str(vcf) + '.gz'
+    pysam.tabix_compress(str(vcf), bgzf)
+    pysam.tabix_index(bgzf, preset='vcf')
+    return str(reference), bgzf
+
+
+@pytest.mark.parametrize('indels', [False, True])
+@pytest.mark.parametrize('call_filter,expected', [
+    ('GQ > 30', 'CAAAAAAAAA'), ('GQ >= 10', 'CAGAAAAAAA'),
+    ('GQ < 30', 'AAGAAAAAAA'), ('GQ <= 10', 'AAGAAAAAAA'),
+    ('GQ == 99', 'CAAAAAAAAA'), ('GQ != 99', 'AAGATATATA'),
+    ('GQ != None', 'CAGAAAAAAA'),
+])
+def test_call_filter_missing_value(missing_quality_input, call_filter, expected, indels):
+    reference, vcf = missing_quality_input
+    with FastaVariant(reference, vcf, call_filter=call_filter, indels=indels, as_raw=True) as fasta:
+        assert fasta['test'][:] == expected
+
+
+def test_call_filter_undefined_field(missing_quality_input):
+    reference, vcf = missing_quality_input
+    with FastaVariant(reference, vcf, call_filter='QG > 30', as_raw=True) as fasta:
+        with pytest.raises(AttributeError):
+            fasta['test'][:]
+
+
 def test_variant_sites_contig_absent_from_vcf(multiallelic_input):
     reference, vcf = multiallelic_input
     with FastaVariant(reference, vcf, sample='HOM', as_raw=True) as fasta:
