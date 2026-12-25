@@ -1451,7 +1451,11 @@ class FastaVariant(Fasta):
             assert all([x in self.expr for x in list(expr)])
             assert all([x in string.ascii_uppercase for x in list(key)])
             assert all([x in string.printable for x in list(value)])
-            self.filter = "sample['{key}'] {expr} {value}".format(**locals())
+            self.filter = "self._call_value(sample, '{key}') {expr} {value}".format(**locals())
+            if '<' in expr or '>' in expr:
+                # None can't be ordered, so a missing value doesn't pass.
+                self.filter = "self._call_value(sample, '{key}') is not None and {filter}".format(
+                    key=key, filter=self.filter)
         else:
             self.filter = 'True'
         self._has_filter = call_filter is not None
@@ -1482,6 +1486,14 @@ class FastaVariant(Fasta):
         return 'FastaVariant("%s", "%s", gt="%s")' % (self.filename,
                                                       self.vcf.filename,
                                                       str(self.gt_type))
+
+    def _call_value(self, sample, key):
+        """Return a FORMAT value, or None if it is missing for this call.
+
+        A record can leave out fields that the VCF header defines."""
+        if not hasattr(sample.data, key) and key in self.vcf.formats:
+            return None
+        return sample[key]
 
     @staticmethod
     def _called_alt_index(sample):
