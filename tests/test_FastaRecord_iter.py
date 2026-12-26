@@ -24,6 +24,12 @@ def test_line_len():
     for record in fasta:
         assert len(next(iter(record))) == fasta.faidx.index[record.name].lenc
 
+def test_reverse_iter_empty_record(tmp_path):
+    fasta_path = tmp_path / "empty.fa"
+    fasta_path.write_text(">empty\n>seq\nAC\n")
+    with Fasta(str(fasta_path), as_raw=True) as fasta:
+        assert list(reversed(fasta["empty"])) == list(iter(fasta["empty"])) == [""]
+
 def test_reverse_iter(remove_index):
     expect = list(chain(*([line[::-1] for line in record][::-1] for record in Fasta('data/genes.fasta', as_raw=True))))
     result = list(chain(*([line for line in reversed(record)] for record in Fasta('data/genes.fasta', as_raw=True))))
