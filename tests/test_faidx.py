@@ -96,6 +96,20 @@ def test_bed_unknown_name_is_skipped(tmp_path, capsys, options, expected, masked
         assert fasta.read_bytes() == b'>chr1\n%s\n>chr2\n%s\n' % masked
 
 
+@pytest.mark.parametrize('options', [['-g', 'chr1'], ['-v', '-g', 'chrM']])
+@pytest.mark.parametrize('mask, masked', [('-m', b'NNGT'), ('-M', b'acGT')])
+def test_masking_applies_name_filter(tmp_path, capsys, options, mask, masked):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGT\n>chrM\nACGT\n')
+    bed = tmp_path / 'regions.bed'
+    bed.write_text('chr1\t0\t2\nchrM\t0\t2\n')
+
+    main(options + [mask, '--bed', str(bed), str(fasta)])
+
+    assert fasta.read_bytes() == b'>chr1\n%s\n>chrM\nACGT\n' % masked
+    assert capsys.readouterr().err == 'warning: chrM not found in file\n'
+
+
 @pytest.mark.parametrize('hardlink', [False, True])
 def test_split_files_protects_input_fasta(tmp_path, monkeypatch, hardlink):
     monkeypatch.chdir(tmp_path)

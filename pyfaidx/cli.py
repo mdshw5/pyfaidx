@@ -29,15 +29,20 @@ def warn_not_found(name):
     sys.stderr.write("warning: {name} not found in file\n".format(name=name))
 
 
+def name_filter(args):
+    """Return the function that selects record names for --regex and --invert-match."""
+    search = re.compile(args.regex).search
+    if args.invert_match:
+        return lambda name: not search(name)
+    return search
+
+
 def write_sequence(args):
     _, ext = os.path.splitext(args.fasta)
     if ext:
         ext = ext[1:]  # remove the dot from extension
 
-    filt_function = re.compile(args.regex).search
-
-    if args.invert_match:
-        filt_function = lambda x: not re.compile(args.regex).search(x)
+    filt_function = name_filter(args)
 
     fasta = Fasta(args.fasta, default_seq=args.default_seq, key_function=eval(args.header_function), strict_bounds=not args.lazy, split_char=args.delimiter, filt_function=filt_function, read_long_names=args.long_names, rebuild=not args.no_rebuild, duplicate_action=args.duplicates_action)
 
@@ -133,6 +138,7 @@ def fetch_sequence(args, fasta, name, start=None, end=None, reverse_complement=F
 def mask_sequence(args):
     with Fasta(args.fasta, mutable=True, key_function=eval(args.header_function),
                read_long_names=args.long_names, split_char=args.delimiter,
+               filt_function=name_filter(args),
                duplicate_action=args.duplicates_action) as fasta:
         regions_to_fetch, split_function = split_regions(args, fasta)
 
