@@ -1591,11 +1591,15 @@ class FastaVariant(Fasta):
             seq.seq = final
             return seq
 
-    def get_seq(self, name, start, end):
+    def get_seq(self, name, start, end, rc=False):
         """Return a sequence by record name and interval [start, end].
         Replace positions with polymorphism with variant.
         Coordinates are 1-based, closed interval.
+        If rc is set, reverse complement will be returned.
         """
+        if rc:
+            seq = self.get_seq(name, start, end)
+            return complement(seq[::-1]) if self.faidx.as_raw else -seq
         if not self.indels:
             return self._get_seq_snps(name, start, end)
         seq = self.faidx.fetch(name, start, end)

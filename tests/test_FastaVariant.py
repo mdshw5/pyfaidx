@@ -123,6 +123,19 @@ def test_variant_uses_genotype_alt_allele(multiallelic_input, sample, expected, 
         assert fasta['test'].variant_sites == sites
 
 
+@pytest.mark.parametrize('indels', [False, True])
+def test_get_seq_reverse_complement(multiallelic_input, indels):
+    reference, vcf = multiallelic_input
+    # The consensus of test:1-12 is GCGTTAGCCTAG
+    with FastaVariant(reference, vcf, sample='HOM', indels=indels) as fasta:
+        seq = fasta.get_seq('test', 1, 5, rc=True)
+        assert seq.seq == 'AACGC'
+        assert (seq.start, seq.end, seq.comp) == (5, 1, True)
+        assert fasta.get_seq('other', 1, 3, rc=True).seq == 'CGT'
+    with FastaVariant(reference, vcf, sample='HOM', indels=indels, as_raw=True) as fasta:
+        assert fasta.get_seq('test', 1, 5, rc=True) == 'AACGC'
+
+
 @pytest.fixture
 def missing_quality_input(tmp_path):
     pysam = pytest.importorskip('pysam')
