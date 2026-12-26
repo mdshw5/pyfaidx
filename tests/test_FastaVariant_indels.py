@@ -232,6 +232,13 @@ def test_edits_clipped_to_reference_window(boundary_variants, gt, start, end, ex
         assert fasta.get_seq("chr", start, end) == expected
 
 
+def test_reverse_complement_with_indel(boundary_variants):
+    with boundary_variants("3/3") as fasta:
+        seq = fasta.get_seq("chr", 5, 6, rc=True)
+        assert str(seq) == "AGTT"
+        assert seq.start is None and seq.end is None and seq.comp
+
+
 def test_balanced_indels_clear_coordinates(ensure_tiny_vcf_tbi):
     with FastaVariant(os.path.join("data", "tiny.fa"), ensure_tiny_vcf_tbi,
                       sample="sample1", indels=True) as fasta:
