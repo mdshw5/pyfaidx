@@ -1820,7 +1820,8 @@ def ucsc_split(region):
         rname = region
         interval = None
     try:
-        start, end = interval.split('-')
+        # accept thousands separators (chr1:1,000-2,000) like samtools and UCSC
+        start, end = interval.replace(',', '').split('-')
         start, end = (int(start) - 1, int(end))
     except (AttributeError, ValueError):
         start, end = (None, None)
