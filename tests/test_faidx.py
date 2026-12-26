@@ -1,7 +1,7 @@
 import os
 import filecmp
 import pytest
-from pyfaidx import BedError, FetchError, FastaNotFoundError, Fasta, Faidx
+from pyfaidx import BedError, FetchError, FastaNotFoundError, Fasta, Faidx, ucsc_split
 from pyfaidx.cli import detect_fasta_newline, main
 from tempfile import NamedTemporaryFile
 
@@ -551,3 +551,31 @@ def test_mask_record_with_colon_in_name(tmp_path):
     main(['-M', str(fasta), 'HLA-A*01:02'])
 
     assert fasta.read_bytes() == b'>HLA-A*01:02\nacgt\n'
+
+
+@pytest.mark.parametrize('region, name, start, end', [
+    ('chr1:1,001-1,010', 'chr1', 1000, 1010),
+    ('chr1:1,234,567-2,345,678', 'chr1', 1234566, 2345678),
+    ('chr1:999-1,010', 'chr1', 998, 1010),
+    ('HLA-A*01:02:1,001-1,010', 'HLA-A*01:02', 1000, 1010),
+])
+def test_region_with_thousands_separators(region, name, start, end):
+    assert ucsc_split(region) == (name, start, end)
+
+
+def test_fetch_region_with_thousands_separators(tmp_path, capsys):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\n' + b'A' * 1000 + b'CCGGT' + b'A' * 1000 + b'\n')
+
+    main([str(fasta), 'chr1:1,001-1,005'])
+
+    assert capsys.readouterr().out == '>chr1:1001-1005\nCCGGT\n'
+
+
+def test_mask_region_with_thousands_separators(tmp_path):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\n' + b'A' * 2000 + b'\n')
+
+    main(['-m', str(fasta), 'chr1:1,001-1,005'])
+
+    assert fasta.read_bytes() == b'>chr1\n' + b'A' * 1000 + b'N' * 5 + b'A' * 995 + b'\n'
