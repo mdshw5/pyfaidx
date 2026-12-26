@@ -25,6 +25,10 @@ def detect_fasta_newline(filepath):
                     return '\r'
     return '\n'  # fallback
 
+def warn_not_found(name):
+    sys.stderr.write("warning: {name} not found in file\n".format(name=name))
+
+
 def write_sequence(args):
     _, ext = os.path.splitext(args.fasta)
     if ext:
@@ -37,9 +41,10 @@ def write_sequence(args):
 
     fasta = Fasta(args.fasta, default_seq=args.default_seq, key_function=eval(args.header_function), strict_bounds=not args.lazy, split_char=args.delimiter, filt_function=filt_function, read_long_names=args.long_names, rebuild=not args.no_rebuild, duplicate_action=args.duplicates_action)
 
-    regions_to_fetch, split_function = split_regions(args)
+    regions_to_fetch, split_function = split_regions(args, fasta)
     if not regions_to_fetch:
         regions_to_fetch = fasta.keys()
+        split_function = lambda name: (name, None, None)
 
     header = False
     newline = None
@@ -47,6 +52,9 @@ def write_sequence(args):
         name, start, end = split_function(region)
         # allow the split_funtion to return None to signify input we should skip
         if name == None:
+            continue
+        if name not in fasta:
+            warn_not_found(name)
             continue
         fetch_start, fetch_end = start, end
         reverse_complement = False
@@ -95,14 +103,10 @@ def write_sequence(args):
 
 
 def fetch_sequence(args, fasta, name, start=None, end=None, reverse_complement=False, newline=None):
-    try:
-        line_len = fasta.faidx.index[name].lenc
-        sequence = fasta[name][start:end]
-        if reverse_complement:
-            sequence = -sequence
-    except KeyError:
-        sys.stderr.write("warning: {name} not found in file\n".format(**locals()))
-        return
+    line_len = fasta.faidx.index[name].lenc
+    sequence = fasta[name][start:end]
+    if reverse_complement:
+        sequence = -sequence
     if args.complement:
         sequence = sequence.complement
     if args.reverse:
@@ -130,11 +134,14 @@ def mask_sequence(args):
     with Fasta(args.fasta, mutable=True, key_function=eval(args.header_function),
                read_long_names=args.long_names, split_char=args.delimiter,
                duplicate_action=args.duplicates_action) as fasta:
-        regions_to_fetch, split_function = split_regions(args)
+        regions_to_fetch, split_function = split_regions(args, fasta)
 
         for region in regions_to_fetch:
             rname, start, end = split_function(region)
             if rname is None:
+                continue
+            if rname not in fasta:
+                warn_not_found(rname)
                 continue
             if args.mask_with_default_seq:
                 if start is not None and end is not None:
@@ -149,13 +156,20 @@ def mask_sequence(args):
                 fasta[rname][start:end] = str(fasta[rname][start:end]).lower()
 
 
-def split_regions(args):
+def split_regions(args, fasta):
+    def split_name_or_region(region):
+        name, start, end = ucsc_split(region)
+        # a record name wins unless the region is also an interval of a record
+        if region in fasta and (start is None or name not in fasta):
+            return (region, None, None)
+        return (name, start, end)
+
     if args.bed:
         regions_to_fetch = args.bed
         split_function = bed_split
     else:
         regions_to_fetch = args.regions
-        split_function = ucsc_split
+        split_function = split_name_or_region
     return (regions_to_fetch, split_function)
 
 

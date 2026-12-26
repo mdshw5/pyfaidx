@@ -74,3 +74,13 @@ def test_comp_empty():
 def test_gc_iupac_matches_concrete_bases(code, bases):
     expected = sum(base in "GC" for base in bases) / len(bases)
     assert Sequence(seq=code + code.lower()).gc_iupac == pytest.approx(expected)
+
+
+def test_gc_strict_ignores_ambiguous_bases_and_gaps():
+    assert Sequence(seq="aCgGtNnRys-").gc_strict == 3 / 5
+
+
+@pytest.mark.parametrize("seq", ["", "NnRys-"])
+def test_gc_strict_no_canonical_bases(seq):
+    with pytest.raises(ZeroDivisionError):
+        Sequence(seq=seq).gc_strict

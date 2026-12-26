@@ -29,6 +29,73 @@ def test_split_entry():
     os.remove('KF435150.1.fasta')
 
 
+@pytest.mark.parametrize('options, expected, masked', [
+    ([], ['>chr1', 'ACGT', '>chr2', 'TTAA'], None),
+    (['-i', 'bed'], ['chr1\t0\t4', 'chr2\t0\t4'], None),
+    (['-i', 'chromsizes'], ['chr1\t4', 'chr2\t4'], None),
+    (['-i', 'nucleotide'], ['name\tstart\tend\tA\tT\tC\tG\tN\tothers',
+                            'chr1\t1\t4\t1\t1\t1\t1\t0\t0',
+                            'chr2\t1\t4\t2\t2\t0\t0\t0\t0'], None),
+    (['-i', 'transposed'], ['chr1\t1\t4\tACGT', 'chr2\t1\t4\tTTAA'], None),
+    (['-a', '1,100'], ['>chr1', 'ACGT', '>chr2', 'TTAA'], None),
+    (['-m'], [], (b'NNNN', b'NNNN')),
+    (['-M'], [], (b'acgt', b'ttaa')),
+])
+def test_unknown_name_is_skipped(tmp_path, capsys, options, expected, masked):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGT\n>chr2\nTTAA\n')
+
+    main(options + [str(fasta), 'chr1', 'chrUn', 'chr2'])
+
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == expected
+    assert captured.err == 'warning: chrUn not found in file\n'
+    if masked:
+        assert fasta.read_bytes() == b'>chr1\n%s\n>chr2\n%s\n' % masked
+
+
+@pytest.mark.parametrize('options, expected_files', [
+    ([], {'chr1.fa': '>chr1\nACGT\n', 'chr2.fa': '>chr2\nTTAA\n'}),
+    (['-i', 'nucleotide'], {
+        'chr1.fa': 'name\tstart\tend\tA\tT\tC\tG\tN\tothers\nchr1\t1\t4\t1\t1\t1\t1\t0\t0\n',
+        'chr2.fa': 'name\tstart\tend\tA\tT\tC\tG\tN\tothers\nchr2\t1\t4\t2\t2\t0\t0\t0\t0\n',
+    }),
+])
+def test_split_files_skips_unknown_name(tmp_path, monkeypatch, capsys, options, expected_files):
+    monkeypatch.chdir(tmp_path)
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGT\n>chr2\nTTAA\n')
+
+    main(['--split-files', *options, str(fasta), 'chr1', 'chrUn', 'chr2'])
+
+    captured = capsys.readouterr()
+    assert captured.out == ''
+    assert captured.err == 'warning: chrUn not found in file\n'
+    assert not (tmp_path / 'chrUn.fa').exists()
+    for filename, content in expected_files.items():
+        assert (tmp_path / filename).read_text() == content
+
+
+@pytest.mark.parametrize('options, expected, masked', [
+    (['-i', 'bed'], ['chr1\t0\t2', 'chr2\t0\t2'], None),
+    (['-m'], [], (b'NNGT', b'NNAA')),
+    (['-M'], [], (b'acGT', b'ttAA')),
+])
+def test_bed_unknown_name_is_skipped(tmp_path, capsys, options, expected, masked):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGT\n>chr2\nTTAA\n')
+    bed = tmp_path / 'regions.bed'
+    bed.write_text('chr1\t0\t2\nchrUn\t0\t2\nchr2\t0\t2\n')
+
+    main(options + ['--bed', str(bed), str(fasta)])
+
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == expected
+    assert captured.err == 'warning: chrUn not found in file\n'
+    if masked:
+        assert fasta.read_bytes() == b'>chr1\n%s\n>chr2\n%s\n' % masked
+
+
 @pytest.mark.parametrize('hardlink', [False, True])
 def test_split_files_protects_input_fasta(tmp_path, monkeypatch, hardlink):
     monkeypatch.chdir(tmp_path)
@@ -446,3 +513,41 @@ def test_mask_uses_header_function(tmp_path, capsys, mask, expected, headers, op
 
     main(options + [mask, str(fasta), 'chr1:2-3'])
     assert fasta.read_bytes() == template % (headers[0], expected, headers[1])
+
+
+@pytest.mark.parametrize('records, region, expected', [
+    (['HLA-A*01:02'], 'HLA-A*01:02', '>HLA-A*01:02\nACGTACGT\n'),
+    (['HLA-A*01:02'], 'HLA-A*01:02:1-4', '>HLA-A*01:02:1-4\nACGT\n'),
+    (['a:b:c'], 'a:b:c', '>a:b:c\nACGTACGT\n'),
+    (['a:b:c'], 'a:b:c:1-4', '>a:b:c:1-4\nACGT\n'),
+    (['chr1:1-4'], 'chr1:1-4', '>chr1:1-4\nACGTACGT\n'),
+    (['a', 'a:b'], 'a:b', '>a:b\nTTTTGGGG\n'),
+    (['chr1', 'chr1:1-4'], 'chr1:1-4', '>chr1:1-4\nACGT\n'),
+])
+def test_region_with_colon_in_record_name(tmp_path, capsys, records, region, expected):
+    fasta = tmp_path / 'reference.fa'
+    sequences = ['ACGTACGT', 'TTTTGGGG']
+    text = ''.join('>%s\n%s\n' % item for item in zip(records, sequences))
+    fasta.write_bytes(text.encode())
+
+    main([str(fasta), region])
+
+    assert capsys.readouterr().out == expected
+
+
+def test_all_records_are_fetched_by_whole_name(tmp_path, capsys):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGT\n>chr1:1-4\nTTTT\n')
+
+    main([str(fasta)])
+
+    assert capsys.readouterr().out == '>chr1\nACGTACGT\n>chr1:1-4\nTTTT\n'
+
+
+def test_mask_record_with_colon_in_name(tmp_path):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>HLA-A*01:02\nACGT\n')
+
+    main(['-M', str(fasta), 'HLA-A*01:02'])
+
+    assert fasta.read_bytes() == b'>HLA-A*01:02\nacgt\n'

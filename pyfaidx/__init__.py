@@ -15,6 +15,7 @@ import warnings
 from collections import namedtuple
 from itertools import islice, zip_longest
 from math import ceil
+from numbers import Integral
 from os.path import getmtime
 from tempfile import TemporaryFile
 from threading import RLock
@@ -33,6 +34,7 @@ except ImportError:
 
 __version__ = version("pyfaidx")
 
+_NON_ACGT = bytes(i for i in range(128) if i not in b'ACGT')
 dna_bases = re.compile(r'([ACTGNactgnYRWSKMDVHBXyrwskmdvhbx]+)')
 
 class KeyFunctionError(ValueError):
@@ -179,7 +181,8 @@ class Sequence(object):
                     end = self_start + slice_stop + correction_factor
             return self.__class__(self.name, self.seq[n], start, end,
                                   self.comp)
-        elif isinstance(n, int):
+        elif isinstance(n, Integral):
+            n = int(n)
             if n < 0:
                 n = len(self) + n
             if not 0 <= n < len(self):
@@ -314,9 +317,9 @@ class Sequence(object):
         >>> y == 0.33
         True
         """
-        trimSeq = re.sub(r'[^ACGT]', '', self.seq.upper())
-        gc = sum(trimSeq.count(i) for i in ['G','C'])
-        return gc / len(trimSeq)
+        seq = self.seq.upper().encode('ascii', 'ignore')
+        bases = seq.translate(None, _NON_ACGT)
+        return (bases.count(b'G') + bases.count(b'C')) / len(bases)
 
     @property
     def gc_iupac(self):
@@ -802,17 +805,21 @@ class Faidx(object):
                             offset += line_blen
                             thisoffset = offset
                         else:  # check line and advance offset
+                            full_blen = line_blen
                             if not blen:
                                 blen = line_blen
+                            # count the newline that an unterminated line lacks
+                            elif line_clen and not line.endswith('\n'):
+                                full_blen = line_clen + blen - clen
                             if not clen:
                                 clen = line_clen
                             # only one short line should be allowed
                             # before we hit the next header, and it
                             # should be the last line in the entry
-                            if line_blen != blen or line_blen == 1:
+                            if full_blen != blen or line_blen == 1:
                                 recorded_blen = (
                                     1 if line_clen == 0 and line_blen == 2
-                                    else line_blen)
+                                    else full_blen)
                                 bad_lines.append((i, recorded_blen))
                             offset += line_blen
                             rlen += line_clen
@@ -1039,6 +1046,8 @@ class Faidx(object):
             raise NotImplementedError(
                 "Writing to mutable instances is not implemented for fsspec objects."
             )
+        if isinstance(seq, Sequence):
+            seq = str(seq)
         file_seq, internals = self.from_file(rname, start, end, internals=True)
 
         with self.lock:
@@ -1145,7 +1154,8 @@ class FastaRecord(object):
                     start = len(self) + start
                 return self._fa.get_seq(self.name, start + 1, stop)[::step]
 
-            elif isinstance(n, int):
+            elif isinstance(n, Integral):
+                n = int(n)
                 if n < 0:
                     n = len(self) + n
                 return self._fa.get_seq(self.name, n + 1, n + 1)
@@ -1265,7 +1275,8 @@ class MutableFastaRecord(FastaRecord):
                     start = len(self) + start
                 self._fa.faidx.to_file(self.name, start + 1, stop, value)
 
-            elif isinstance(n, int):
+            elif isinstance(n, Integral):
+                n = int(n)
                 if n < 0:
                     n = len(self) + n
                 return self._fa.faidx.to_file(self.name, n + 1, n + 1, value)
@@ -1330,11 +1341,14 @@ class Fasta(object):
     def __getitem__(self, rname):
         """Return a chromosome by its name, or its numerical index."""
         if isinstance(rname, int):
-            try:
-                rname = next(islice(self.records.keys(), rname, None))
-            except StopIteration:
+            num_records = len(self.records)
+            if rname < -num_records or rname >= num_records:
                 raise IndexError("Index {0} out of range for {1}.".format(
                     rname, self.filename))
+            keys, position = self.records.keys(), rname
+            if rname < 0:
+                keys, position = reversed(keys), -rname - 1
+            rname = next(islice(keys, position, None))
         if not isinstance(rname, str):
             raise TypeError("Record name must be a string, not {0}.".format(
                 type(rname).__name__))
@@ -1440,7 +1454,11 @@ class FastaVariant(Fasta):
             assert all([x in self.expr for x in list(expr)])
             assert all([x in string.ascii_uppercase for x in list(key)])
             assert all([x in string.printable for x in list(value)])
-            self.filter = "sample['{key}'] {expr} {value}".format(**locals())
+            self.filter = "self._call_value(sample, '{key}') {expr} {value}".format(**locals())
+            if '<' in expr or '>' in expr:
+                # None can't be ordered, so a missing value doesn't pass.
+                self.filter = "self._call_value(sample, '{key}') is not None and {filter}".format(
+                    key=key, filter=self.filter)
         else:
             self.filter = 'True'
         self._has_filter = call_filter is not None
@@ -1471,6 +1489,14 @@ class FastaVariant(Fasta):
         return 'FastaVariant("%s", "%s", gt="%s")' % (self.filename,
                                                       self.vcf.filename,
                                                       str(self.gt_type))
+
+    def _call_value(self, sample, key):
+        """Return a FORMAT value, or None if it is missing for this call.
+
+        A record can leave out fields that the VCF header defines."""
+        if not hasattr(sample.data, key) and key in self.vcf.formats:
+            return None
+        return sample[key]
 
     @staticmethod
     def _called_alt_index(sample):
@@ -1785,7 +1811,7 @@ def bed_split(bed_entry):
 
 def ucsc_split(region):
     try:
-        rname, interval = region.split(':')
+        rname, interval = region.rsplit(':', 1)
     except ValueError:
         rname = region
         interval = None
@@ -1794,6 +1820,8 @@ def ucsc_split(region):
         start, end = (int(start) - 1, int(end))
     except (AttributeError, ValueError):
         start, end = (None, None)
+        if ':' in rname:
+            rname = region
     return (rname, start, end)
 
 
@@ -1825,7 +1853,7 @@ def check_bad_lines(rname, bad_lines, i, blen=None):
         if bad_lines[0][0] == i:  # must not be last line
             return False
         elif (bad_lines[1][0] == i
-              and bad_lines[1][1] in (1, 2)):  # blank last line
+              and bad_lines[1][1] == 1):  # blank last line
             if bad_lines[0][0] + 1 == i:
                 if blen is None:
                     if bad_lines[0][1] > 1:
