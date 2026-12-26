@@ -1706,6 +1706,14 @@ def _defline_from_chunk(chunk):
 
 
 def wrap_sequence(n, sequence, fillvalue='', newline='\n'):
+    # An unwrapped FASTA record can have a line width of millions of bases.
+    # Slicing avoids one iterator slot per base, but costs more for tiny lines.
+    if (type(sequence) is str and type(n) is int and n > 2
+            and type(fillvalue) is str and not fillvalue):
+        for start in range(0, len(sequence), n):
+            yield sequence[start:start + n] + newline
+        return
+
     args = [iter(sequence)] * n
     for line in zip_longest(fillvalue=fillvalue, *args):
         yield ''.join(line) + newline
