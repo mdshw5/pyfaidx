@@ -1178,6 +1178,9 @@ class FastaRecord(object):
     def __reversed__(self):
         """ Reverse line-based generator """
         line_len = self._fa.faidx.index[self.name].lenc
+        if line_len == 0:  # empty record, yield what __iter__ yields
+            yield self[:]
+            return
         # have to determine last line length
         last_line = len(self) % line_len
         if last_line == 0:
