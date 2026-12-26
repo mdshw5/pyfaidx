@@ -55,26 +55,80 @@ def test_split_nucleotide_headers(tmp_path, monkeypatch):
     assert (tmp_path / 'other.fa').read_text() == header + 'other\t1\t3\t0\t2\t0\t0\t1\t0\n'
 
 
-def test_detect_newline_of_crlf_bgzf(tmp_path):
-    from Bio import bgzf
+@pytest.mark.parametrize('suffix', ['.fa', '.fa.gz', '.fa.bgz', '.fa.GZ'])
+@pytest.mark.parametrize('path_type', [str, lambda p: p, os.fsencode])
+@pytest.mark.parametrize('newline', ['\n', '\r\n'])
+def test_detect_fasta_newline(tmp_path, suffix, path_type, newline):
+    fasta = tmp_path / ('reference' + suffix)
+    content = ('>chr1{0}ACGTACGTAC{0}GGGG{0}'.format(newline)).encode()
+    if suffix.lower().endswith(('.gz', '.bgz')):
+        bgzf = pytest.importorskip('Bio.bgzf')
+        with bgzf.BgzfWriter(str(fasta), 'wb') as handle:
+            handle.write(content)
+    else:
+        fasta.write_bytes(content)
 
-    fasta = str(tmp_path / 'reference.fa.gz')
-    with bgzf.BgzfWriter(fasta, 'wb') as handle:
-        handle.write(b'>chr1\r\nACGTACGTAC\r\nGGGG\r\n')
-
-    assert detect_fasta_newline(fasta) == '\r\n'
+    assert detect_fasta_newline(path_type(fasta)) == newline
 
 
-def test_crlf_input_keeps_crlf_sequence_lines(tmp_path, monkeypatch):
-    fasta = tmp_path / 'crlf.fa'
-    fasta.write_bytes(b'>chr1\r\nACGTACGTAC\r\nGGGG\r\n')
+@pytest.mark.parametrize('compressed', [False, True])
+def test_crlf_input_keeps_crlf_line_endings(tmp_path, monkeypatch, compressed):
+    content = b'>chr1\r\nACGTACGTAC\r\nGGGG\r\n'
+    if compressed:
+        bgzf = pytest.importorskip('Bio.bgzf')
+        fasta = tmp_path / 'crlf.fa.gz'
+        with bgzf.BgzfWriter(str(fasta), 'wb') as handle:
+            handle.write(content)
+    else:
+        fasta = tmp_path / 'crlf.fa'
+        fasta.write_bytes(content)
     monkeypatch.chdir(tmp_path)
 
-    main(['--split-files', str(fasta), 'chr1'])
+    out_file = tmp_path / 'out.fa'
+    main(['--out', str(out_file), str(fasta), 'chr1'])
+    assert out_file.read_bytes() == content
 
-    output = (tmp_path / 'chr1.fa').read_bytes()
-    assert output.endswith(b'ACGTACGTAC\r\nGGGG\r\n')
-    assert b'\r\r\n' not in output
+    main(['--split-files', str(fasta), 'chr1'])
+    split_name = 'chr1.gz' if compressed else 'chr1.fa'
+    assert (tmp_path / split_name).read_bytes() == content
+
+
+def test_crlf_input_avoids_double_cr_on_crlf_linesep(tmp_path, monkeypatch):
+    import io
+    from pyfaidx import cli
+
+    content = b'>chr1\r\nACGTACGTAC\r\nGGGG\r\n'
+    fasta = tmp_path / 'crlf.fa'
+    fasta.write_bytes(content)
+
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding='utf-8', newline='\r\n')
+    monkeypatch.setattr(os, 'linesep', '\r\n')
+    monkeypatch.setattr(cli.sys, 'stdout', stream)
+
+    main([str(fasta), 'chr1'])
+    stream.flush()
+    assert raw.getvalue() == content
+
+
+def test_write_sequence_detects_newline_once(tmp_path, monkeypatch, capsys):
+    from pyfaidx import cli
+
+    fasta = tmp_path / 'multi.fa'
+    fasta.write_bytes(b'>chr1\nACGT\n>chr2\nTGCA\n>chr3\nAAAA\n')
+
+    calls = 0
+    real_detect = cli.detect_fasta_newline
+
+    def counting_detect(filepath):
+        nonlocal calls
+        calls += 1
+        return real_detect(filepath)
+
+    monkeypatch.setattr(cli, 'detect_fasta_newline', counting_detect)
+    main([str(fasta)])
+    assert calls == 1
+    assert capsys.readouterr().out == '>chr1\nACGT\n>chr2\nTGCA\n>chr3\nAAAA\n'
 
 
 def test_long_names_with_coordinates(tmp_path, capsys):
