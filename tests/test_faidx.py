@@ -30,6 +30,7 @@ def test_split_entry():
 
 
 @pytest.mark.parametrize('options, expected, masked', [
+    ([], ['>chr1', 'ACGT', '>chr2', 'TTAA'], None),
     (['-i', 'bed'], ['chr1\t0\t4', 'chr2\t0\t4'], None),
     (['-i', 'chromsizes'], ['chr1\t4', 'chr2\t4'], None),
     (['-i', 'nucleotide'], ['name\tstart\tend\tA\tT\tC\tG\tN\tothers',
@@ -45,6 +46,48 @@ def test_unknown_name_is_skipped(tmp_path, capsys, options, expected, masked):
     fasta.write_bytes(b'>chr1\nACGT\n>chr2\nTTAA\n')
 
     main(options + [str(fasta), 'chr1', 'chrUn', 'chr2'])
+
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == expected
+    assert captured.err == 'warning: chrUn not found in file\n'
+    if masked:
+        assert fasta.read_bytes() == b'>chr1\n%s\n>chr2\n%s\n' % masked
+
+
+@pytest.mark.parametrize('options, expected_files', [
+    ([], {'chr1.fa': '>chr1\nACGT\n', 'chr2.fa': '>chr2\nTTAA\n'}),
+    (['-i', 'nucleotide'], {
+        'chr1.fa': 'name\tstart\tend\tA\tT\tC\tG\tN\tothers\nchr1\t1\t4\t1\t1\t1\t1\t0\t0\n',
+        'chr2.fa': 'name\tstart\tend\tA\tT\tC\tG\tN\tothers\nchr2\t1\t4\t2\t2\t0\t0\t0\t0\n',
+    }),
+])
+def test_split_files_skips_unknown_name(tmp_path, monkeypatch, capsys, options, expected_files):
+    monkeypatch.chdir(tmp_path)
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGT\n>chr2\nTTAA\n')
+
+    main(['--split-files', *options, str(fasta), 'chr1', 'chrUn', 'chr2'])
+
+    captured = capsys.readouterr()
+    assert captured.out == ''
+    assert captured.err == 'warning: chrUn not found in file\n'
+    assert not (tmp_path / 'chrUn.fa').exists()
+    for filename, content in expected_files.items():
+        assert (tmp_path / filename).read_text() == content
+
+
+@pytest.mark.parametrize('options, expected, masked', [
+    (['-i', 'bed'], ['chr1\t0\t2', 'chr2\t0\t2'], None),
+    (['-m'], [], (b'NNGT', b'NNAA')),
+    (['-M'], [], (b'acGT', b'ttAA')),
+])
+def test_bed_unknown_name_is_skipped(tmp_path, capsys, options, expected, masked):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGT\n>chr2\nTTAA\n')
+    bed = tmp_path / 'regions.bed'
+    bed.write_text('chr1\t0\t2\nchrUn\t0\t2\nchr2\t0\t2\n')
+
+    main(options + ['--bed', str(bed), str(fasta)])
 
     captured = capsys.readouterr()
     assert captured.out.splitlines() == expected
