@@ -23,6 +23,10 @@ def detect_fasta_newline(filepath):
                     return '\r'
     return '\n'  # fallback
 
+def warn_not_found(name):
+    sys.stderr.write("warning: {name} not found in file\n".format(name=name))
+
+
 def write_sequence(args):
     _, ext = os.path.splitext(args.fasta)
     if ext:
@@ -45,6 +49,9 @@ def write_sequence(args):
         name, start, end = split_function(region)
         # allow the split_funtion to return None to signify input we should skip
         if name == None:
+            continue
+        if name not in fasta:
+            warn_not_found(name)
             continue
         fetch_start, fetch_end = start, end
         reverse_complement = False
@@ -91,14 +98,10 @@ def write_sequence(args):
 
 
 def fetch_sequence(args, fasta, name, start=None, end=None, reverse_complement=False):
-    try:
-        line_len = fasta.faidx.index[name].lenc
-        sequence = fasta[name][start:end]
-        if reverse_complement:
-            sequence = -sequence
-    except KeyError:
-        sys.stderr.write("warning: {name} not found in file\n".format(**locals()))
-        return
+    line_len = fasta.faidx.index[name].lenc
+    sequence = fasta[name][start:end]
+    if reverse_complement:
+        sequence = -sequence
     if args.complement:
         sequence = sequence.complement
     if args.reverse:
@@ -128,6 +131,9 @@ def mask_sequence(args):
         for region in regions_to_fetch:
             rname, start, end = split_function(region)
             if rname is None:
+                continue
+            if rname not in fasta:
+                warn_not_found(rname)
                 continue
             if args.mask_with_default_seq:
                 if start is not None and end is not None:
