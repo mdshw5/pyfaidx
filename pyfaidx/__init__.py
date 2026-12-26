@@ -1341,11 +1341,14 @@ class Fasta(object):
     def __getitem__(self, rname):
         """Return a chromosome by its name, or its numerical index."""
         if isinstance(rname, int):
-            try:
-                rname = next(islice(self.records.keys(), rname, None))
-            except StopIteration:
+            num_records = len(self.records)
+            if rname < -num_records or rname >= num_records:
                 raise IndexError("Index {0} out of range for {1}.".format(
                     rname, self.filename))
+            keys, position = self.records.keys(), rname
+            if rname < 0:
+                keys, position = reversed(keys), -rname - 1
+            rname = next(islice(keys, position, None))
         if not isinstance(rname, str):
             raise TypeError("Record name must be a string, not {0}.".format(
                 type(rname).__name__))

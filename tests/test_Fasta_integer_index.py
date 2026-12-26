@@ -1,4 +1,5 @@
 import os
+import sys
 import pytest
 from pyfaidx import Fasta
 
@@ -13,6 +14,20 @@ def remove_index():
     except EnvironmentError:
         pass  # some tests may delete this file
     
+def test_negative_integer_index(tmp_path):
+    fasta_path = tmp_path / 'two.fa'
+    fasta_path.write_bytes(b'>first\nACGT\n>last\nTTAA\n')
+    with Fasta(str(fasta_path)) as fasta:
+        assert str(fasta[-1]) == 'TTAA'
+        assert str(fasta[-2]) == 'ACGT'
+        for idx in (-3, 2, -(sys.maxsize + 2), sys.maxsize + 1):
+            with pytest.raises(IndexError, match=f'Index {idx} out of range'):
+                fasta[idx]
+    with Fasta(str(fasta_path), filt_function=lambda x: False) as empty_fasta:
+        for idx in (0, -1):
+            with pytest.raises(IndexError, match=f'Index {idx} out of range'):
+                empty_fasta[idx]
+
 def test_integer_slice():
     fasta = Fasta('data/genes.fasta')
     expect = fasta['AB821309.1'][:100].seq
