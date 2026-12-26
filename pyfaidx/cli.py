@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 
 import argparse
+import gzip
+import os
 import sys
-import os.path
 import re
 from pyfaidx import Fasta, wrap_sequence, FetchError, ucsc_split, bed_split, get_valid_filename
 from collections import defaultdict
@@ -12,7 +13,8 @@ from itertools import repeat
 
 def detect_fasta_newline(filepath):
     """Detect the newline style used in a FASTA file by reading the first non-header line."""
-    with open(filepath, 'rb') as f:
+    opener = gzip.open if os.fsdecode(filepath).lower().endswith(('.gz', '.bgz')) else open
+    with opener(filepath, 'rb') as f:
         for line in f:
             if not line.startswith(b'>'):
                 if line.endswith(b'\r\n'):
@@ -45,6 +47,7 @@ def write_sequence(args):
         split_function = lambda name: (name, None, None)
 
     header = False
+    newline = None
     for region in regions_to_fetch:
         name, start, end = split_function(region)
         # allow the split_funtion to return None to signify input we should skip
@@ -87,8 +90,10 @@ def write_sequence(args):
                 outfile.write(transform_sequence(args, fasta, name, fetch_start, fetch_end,
                                                  reverse_complement))
             else:
+                if newline is None and not args.no_output:
+                    newline = detect_fasta_newline(args.fasta)
                 for line in fetch_sequence(args, fasta, name, fetch_start, fetch_end,
-                                           reverse_complement):
+                                           reverse_complement, newline=newline):
                     outfile.write(line)
         except FetchError as e:
             raise FetchError(str(e) + " Try setting --lazy.\n")
@@ -97,7 +102,7 @@ def write_sequence(args):
     fasta.__exit__()
 
 
-def fetch_sequence(args, fasta, name, start=None, end=None, reverse_complement=False):
+def fetch_sequence(args, fasta, name, start=None, end=None, reverse_complement=False, newline=None):
     line_len = fasta.faidx.index[name].lenc
     sequence = fasta[name][start:end]
     if reverse_complement:
@@ -108,16 +113,19 @@ def fetch_sequence(args, fasta, name, start=None, end=None, reverse_complement=F
         sequence = sequence.reverse
     if args.no_output:
         return
+    if newline is None:
+        newline = detect_fasta_newline(args.fasta)
+    if newline == os.linesep:
+        newline = '\n'  # the text mode output translates it to os.linesep
     if args.no_names:
         pass
     else:
         if args.long_names:
-            yield ''.join(['>', fasta[name].long_name, '\n'])
+            yield ''.join(['>', fasta[name].long_name, newline])
         elif start is not None and end is not None and not args.no_coords:
-            yield ''.join(['>', sequence.fancy_name, '\n'])
+            yield ''.join(['>', sequence.fancy_name, newline])
         else:
-            yield ''.join(['>', sequence.name, '\n'])
-    newline = detect_fasta_newline(args.fasta)
+            yield ''.join(['>', sequence.name, newline])
     for line in wrap_sequence(line_len, sequence.seq, newline=newline):
         yield line
 
