@@ -88,9 +88,11 @@ def test_gc_strict_no_canonical_bases(seq):
 
 def test_orientation_without_coordinates():
     assert Sequence('chr1', 'ACGT').orientation is None
+    assert Sequence('chr1', 'ACGT', start=1, end=None).orientation is None
+    assert Sequence('chr1', 'ACGT', start=None, end=4).orientation is None
     assert Sequence('chr1', 'ACGT', start=1, end=4)[::2].orientation is None
     assert Sequence('chr1', 'ACGT').complement.orientation is None
-    # zero-based coordinates (one_based_attributes=False) can start at 0
-    zero = Sequence('chr1', 'ACGT', start=0, end=3)
+    # zero-based half-open coordinates (one_based_attributes=False) can start at 0
+    zero = Sequence('chr1', 'ACGT', start=0, end=4)
     assert zero.orientation == 1
     assert (-zero).orientation == -1
