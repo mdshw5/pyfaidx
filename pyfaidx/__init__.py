@@ -288,6 +288,8 @@ class Sequence(object):
         >>> x.orientation
         -1
         """
+        if self.start is None or self.end is None:
+            return None
         if self.start < self.end and not self.comp:
             return 1
         elif self.start > self.end and self.comp:
