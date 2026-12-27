@@ -1399,9 +1399,6 @@ class Fasta(object):
         if self.faidx.as_raw:
             seq = "".join(chunks)
             return complement(seq[::-1]) if rc else seq
-        start = chunks[0].start
-        end = chunks[-1].end
-
         # reverce complement
         if rc:
             seq = "".join([(-chunk).seq for chunk in chunks[::-1]])

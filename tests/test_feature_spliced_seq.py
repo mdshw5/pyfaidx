@@ -78,3 +78,15 @@ def test_spliced_seq_as_raw(tmp_path, rc, expected):
     path.write_bytes(b'>a\nAACCTTTTGT\n')
     with Fasta(str(path), as_raw=True) as fasta:
         assert fasta.get_spliced_seq('a', [[1, 4], [9, 10]], rc=rc) == expected
+
+
+@pytest.mark.parametrize('as_raw, rc', [(False, False), (False, True), (True, False), (True, True)])
+def test_spliced_seq_no_intervals(tmp_path, as_raw, rc):
+    path = tmp_path / 'spliced.fa'
+    path.write_bytes(b'>a\nAACCTTTTGT\n')
+    with Fasta(str(path), as_raw=as_raw) as fasta:
+        result = fasta.get_spliced_seq('a', [], rc=rc)
+    assert result == ''
+    if not as_raw:
+        assert result.name == 'a'
+        assert result.start is None and result.end is None
