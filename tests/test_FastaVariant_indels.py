@@ -441,8 +441,12 @@ def test_snp_consensus_falls_back_for_non_latin1(tmp_path):
     ("<DEL>,A", "0/2", "A", (2,)),
     ("A,<NON_REF>", "0/2", "C", ()),
     ("A,<NON_REF>", "0/0", "C", ()),
-    ("*", "1/1", "*", (2,)),
-    ("*,A", "1/1", "*", (2,)),
+    ("*", "1/1", "C", ()),
+    ("*,A", "1/1", "C", ()),
+    ("A,*", "0/2", "C", ()),
+    ("*,A", "1/2", "A", (2,)),
+    ("A,*", "1/2", "A", (2,)),
+    ("*,A,<NON_REF>", "1/2", "A", (2,)),
     ("*,<NON_REF>", "1/1", "C", ()),
     ("a", "1/1", "C", ()),
     ("a,<NON_REF>", "1/1", "C", ()),
@@ -452,3 +456,14 @@ def test_snp_consensus_falls_back_for_non_latin1(tmp_path):
 def test_snp_mode_symbolic_alt(overlap_variants, alt, gt, base, sites):
     with overlap_variants([(2, "C", alt)], gt=gt, as_raw=True, indels=False) as fasta:
         assert (fasta["chr"][1:2], fasta["chr"].variant_sites) == (base, sites)
+
+
+@pytest.mark.parametrize("indels,expected", [(False, "ACGTACGT"), (True, "ACGTAT")])
+def test_spanning_deletion_allele_is_not_a_base(overlap_variants, indels, expected):
+    """A '*' ALT repeats an upstream deletion; it is never written to the sequence."""
+    records = [(5, "ACG", "A"), (7, "G", "*")]
+    with overlap_variants(records, gt="1/1", as_raw=True, indels=indels) as fasta:
+        assert fasta.get_seq("chr", 1, 8) == expected
+        assert "*" not in fasta["chr"][:]
+        assert fasta["chr"].variant_sites == ()
+        fasta.get_seq("chr", 1, 8, rc=True)  # '*' has no complement
