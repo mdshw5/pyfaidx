@@ -165,9 +165,12 @@ def mask_sequence(args):
 def split_regions(args, fasta):
     def split_name_or_region(region):
         name, start, end = ucsc_split(region)
-        # a record name wins unless the region is also an interval of a record
-        if region in fasta and (start is None or name not in fasta):
+        # a record name wins unless the region is also a closed interval of a record
+        if region in fasta and (start is None or end is None or name not in fasta):
             return (region, None, None)
+        if name in fasta and (start is None) != (end is None):
+            # chr1:100 runs to the end of the record, chr1:-100 from its start
+            start, end = start or 0, end or len(fasta[name])
         return (name, start, end)
 
     if args.bed:
@@ -223,7 +226,7 @@ def main(ext_args=None):
     parser = argparse.ArgumentParser(description="Fetch sequences from FASTA. If no regions are specified, all entries in the input file are returned. Input FASTA file must be consistently line-wrapped, and line wrapping of output is based on input line lengths.",
                                      epilog="Please cite: Shirley MD, Ma Z, Pedersen BS, Wheelan SJ. (2015) Efficient \"pythonic\" access to FASTA files using pyfaidx. PeerJ PrePrints 3:e1196 https://dx.doi.org/10.7287/peerj.preprints.970v1")
     parser.add_argument('fasta', type=str, help='FASTA file')
-    parser.add_argument('regions', type=str, nargs='*', help="space separated regions of sequence to fetch e.g. chr1:1-1000")
+    parser.add_argument('regions', type=str, nargs='*', help="space separated regions of sequence to fetch e.g. chr1:1-1000, chr1:1000 (to the end) or chr1:-1000 (from the start)")
     _input = parser.add_argument_group('input options')
     output = parser.add_argument_group('output options')
     header = parser.add_argument_group('header options')

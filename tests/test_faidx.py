@@ -593,3 +593,53 @@ def test_mask_region_with_thousands_separators(tmp_path):
     main(['-m', str(fasta), 'chr1:1,001-1,005'])
 
     assert fasta.read_bytes() == b'>chr1\n' + b'A' * 1000 + b'N' * 5 + b'A' * 995 + b'\n'
+
+
+@pytest.mark.parametrize('region, expected', [
+    ('chr1:7', ('chr1', 6, None)),
+    ('chr1:7-', ('chr1', 6, None)),
+    ('chr1:1,007', ('chr1', 1006, None)),
+    ('chr1:-7', ('chr1', None, 7)),
+    ('HLA-A*01:02:7', ('HLA-A*01:02', 6, None)),
+    ('chr1:0', ('chr1', None, None)),
+    ('chr1:-7-', ('chr1', None, None)),
+    ('chr1:exon', ('chr1', None, None)),
+])
+def test_ucsc_split_open_ended_region(region, expected):
+    assert ucsc_split(region) == expected
+
+
+@pytest.mark.parametrize('region, expected', [
+    ('chr1:7', '>chr1:7-10\nGTTT\n'),
+    ('chr1:7-', '>chr1:7-10\nGTTT\n'),
+    ('chr1:-3', '>chr1:1-3\nACG\n'),
+])
+def test_fetch_open_ended_region(tmp_path, capsys, region, expected):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGTTT\n')
+
+    main([str(fasta), region])
+
+    assert capsys.readouterr().out == expected
+
+
+@pytest.mark.parametrize('region, expected', [
+    ('chr1:7', b'ACGTACNNNN'),
+    ('chr1:-3', b'NNNTACGTTT'),
+])
+def test_mask_open_ended_region(tmp_path, region, expected):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGTTT\n')
+
+    main(['-m', str(fasta), region])
+
+    assert fasta.read_bytes() == b'>chr1\n' + expected + b'\n'
+
+
+def test_record_name_wins_over_open_ended_region(tmp_path, capsys):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>HLA\nACGT\n>HLA:02\nTTTT\n')
+
+    main([str(fasta), 'HLA:02'])
+
+    assert capsys.readouterr().out == '>HLA:02\nTTTT\n'

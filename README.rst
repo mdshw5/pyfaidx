@@ -428,7 +428,8 @@ cli script: faidx
     positional arguments:
       fasta                 FASTA file
       regions               space separated regions of sequence to fetch e.g.
-                            chr1:1-1000
+                            chr1:1-1000, chr1:1000 (to the end) or chr1:-1000
+                            (from the start)
 
     optional arguments:
       -h, --help            show this help message and exit
