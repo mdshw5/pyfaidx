@@ -1836,10 +1836,29 @@ def ucsc_split(region):
         start, end = interval.replace(',', '').split('-')
         start, end = (int(start) - 1, int(end))
     except (AttributeError, ValueError):
-        start, end = (None, None)
-        if ':' in rname:
+        start, end = open_ended_interval(interval)
+        if start is None and end is None and ':' in rname:
             rname = region
     return (rname, start, end)
+
+
+def open_ended_interval(interval):
+    """ Read an interval with a single coordinate like samtools does.
+    >>> open_ended_interval('1,000')
+    (999, None)
+    >>> open_ended_interval('1000-')
+    (999, None)
+    >>> open_ended_interval('-1000')
+    (None, 1000)
+    >>> open_ended_interval('exon1')
+    (None, None)
+    """
+    match = re.fullmatch('(-?)([0-9]+)(-?)', (interval or '').replace(',', ''))
+    if not match or (match[1] and match[3]) or int(match[2]) == 0:
+        return (None, None)
+    if match[1]:
+        return (None, int(match[2]))
+    return (int(match[2]) - 1, None)
 
 
 def check_bad_lines(rname, bad_lines, i, blen=None):

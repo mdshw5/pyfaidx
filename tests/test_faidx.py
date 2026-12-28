@@ -593,3 +593,97 @@ def test_mask_region_with_thousands_separators(tmp_path):
     main(['-m', str(fasta), 'chr1:1,001-1,005'])
 
     assert fasta.read_bytes() == b'>chr1\n' + b'A' * 1000 + b'N' * 5 + b'A' * 995 + b'\n'
+
+
+@pytest.mark.parametrize('region, expected', [
+    ('chr1:7', ('chr1', 6, None)),
+    ('chr1:7-', ('chr1', 6, None)),
+    ('chr1:1,007', ('chr1', 1006, None)),
+    ('chr1:-7', ('chr1', None, 7)),
+    ('HLA-A*01:02:7', ('HLA-A*01:02', 6, None)),
+    ('chr1:0', ('chr1', None, None)),
+    ('chr1:-7-', ('chr1', None, None)),
+    ('chr1:exon', ('chr1', None, None)),
+])
+def test_ucsc_split_open_ended_region(region, expected):
+    assert ucsc_split(region) == expected
+
+
+@pytest.mark.parametrize('region, expected', [
+    ('chr1:1', '>chr1:1-10\nACGTACGTTT\n'),
+    ('chr1:7', '>chr1:7-10\nGTTT\n'),
+    ('chr1:7-', '>chr1:7-10\nGTTT\n'),
+    ('chr1:10', '>chr1:10-10\nT\n'),
+    ('chr1:-3', '>chr1:1-3\nACG\n'),
+])
+def test_fetch_open_ended_region(tmp_path, capsys, region, expected):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGTTT\n')
+
+    main([str(fasta), region])
+
+    assert capsys.readouterr().out == expected
+
+
+@pytest.mark.parametrize('region, match', [
+    ('chr1:11', 'start coordinate 11 outside of chr1'),
+    ('chr1:11-', 'start coordinate 11 outside of chr1'),
+    ('chr1:99', 'start coordinate 99 outside of chr1'),
+    ('chr1:-99', 'end coordinate 99 outside of chr1'),
+])
+@pytest.mark.parametrize('extra_args', [[], ['--auto-strand']])
+def test_fetch_open_ended_region_out_of_bounds(tmp_path, region, match, extra_args):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGTTT\n')
+
+    with pytest.raises(FetchError, match=match):
+        main(extra_args + [str(fasta), region])
+
+
+def test_fetch_open_ended_region_empty_record(tmp_path):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>empty\n\n')
+
+    with pytest.raises(FetchError):
+        main([str(fasta), 'empty:1'])
+
+
+@pytest.mark.parametrize('region, extra_args, expected', [
+    ('chr1:7', ['--auto-strand'], '>chr1:7-10\nGTTT\n'),
+    ('chr1:7-', ['--auto-strand'], '>chr1:7-10\nGTTT\n'),
+    ('chr1:-3', ['--auto-strand'], '>chr1:1-3\nACG\n'),
+    ('chr1:11', ['--lazy'], '>chr1:11-11\n'),
+    ('chr1:11', ['--auto-strand', '--lazy'], '>chr1:11-11\n'),
+    ('chr1:99', ['--auto-strand', '--lazy'], '>chr1:99-99\n'),
+    ('chr1:-99', ['--lazy'], '>chr1:1-10\nACGTACGTTT\n'),
+])
+def test_fetch_open_ended_region_auto_strand_and_lazy(tmp_path, capsys, region, extra_args, expected):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGTTT\n')
+
+    main(extra_args + [str(fasta), region])
+
+    assert capsys.readouterr().out == expected
+
+
+@pytest.mark.parametrize('region, expected', [
+    ('chr1:1', b'NNNNNNNNNN'),
+    ('chr1:7', b'ACGTACNNNN'),
+    ('chr1:-3', b'NNNTACGTTT'),
+])
+def test_mask_open_ended_region(tmp_path, region, expected):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGTTT\n')
+
+    main(['-m', str(fasta), region])
+
+    assert fasta.read_bytes() == b'>chr1\n' + expected + b'\n'
+
+
+def test_record_name_wins_over_open_ended_region(tmp_path, capsys):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>HLA\nACGT\n>HLA:02\nTTTT\n')
+
+    main([str(fasta), 'HLA:02'])
+
+    assert capsys.readouterr().out == '>HLA:02\nTTTT\n'
