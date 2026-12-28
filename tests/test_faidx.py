@@ -595,21 +595,106 @@ def test_mask_region_with_thousands_separators(tmp_path):
     assert fasta.read_bytes() == b'>chr1\n' + b'A' * 1000 + b'N' * 5 + b'A' * 995 + b'\n'
 
 
+@pytest.mark.parametrize('region', [
+    'chr1:text',
+    'chr1:1-abc',
+    'chr1:abc-4',
+    'chr1:1-2-3',
+    'chr1:',
+    'chr1:-7-',
+    'chr1:exon',
+    'HLA-A*01:text',
+    'HLA-A*01:02:text',
+])
+def test_ucsc_split_preserves_unparsed_colon_region(region):
+    assert ucsc_split(region) == (region, None, None)
+
+
+@pytest.mark.parametrize('region', [
+    'chr1:text',
+    'chr1:1-abc',
+    'chr1:abc-4',
+    'chr1:1-2-3',
+    'chr1:',
+    'chr1:-7-',
+    'chr1:exon',
+    'HLA-A*01:02:text',
+])
+@pytest.mark.parametrize('options', [
+    [],
+    ['--lazy'],
+    ['--auto-strand'],
+    ['-i', 'bed'],
+])
+def test_invalid_region_raises(tmp_path, region, options):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGT\n>HLA-A*01:02\nTTTTGGGG\n')
+
+    with pytest.raises(FetchError) as exc_info:
+        main(options + [str(fasta), region])
+
+    assert str(exc_info.value) == "Invalid region '{0}'.\n".format(region)
+
+
+@pytest.mark.parametrize('region', [
+    'chr1:text',
+    'chr1:1-abc',
+    'chr1:abc-4',
+    'chr1:1-2-3',
+    'chr1:',
+    'HLA-A*01:02:text',
+])
+@pytest.mark.parametrize('mask_option', ['-m', '-M'])
+def test_invalid_region_mask_leaves_fasta_unchanged(tmp_path, region, mask_option):
+    fasta = tmp_path / 'reference.fa'
+    original = b'>chr1\nACGTACGT\n>HLA-A*01:02\nTTTTGGGG\n'
+    fasta.write_bytes(original)
+
+    with pytest.raises(FetchError) as exc_info:
+        main([mask_option, str(fasta), region])
+
+    assert str(exc_info.value) == "Invalid region '{0}'.\n".format(region)
+    assert fasta.read_bytes() == original
+
+
+@pytest.mark.parametrize('unknown_name, expected_warning', [
+    ('chrUn:text', 'chrUn:text'),
+    ('HLA-A*01:text', 'HLA-A*01:text'),
+    ('HLA-A*01:99', 'HLA-A*01'),
+])
+@pytest.mark.parametrize('options, expected, masked', [
+    ([], ['>chr1', 'ACGT'], None),
+    (['-m'], [], b'NNNN'),
+    (['-M'], [], b'acgt'),
+])
+def test_unknown_colon_name_warns_instead_of_raising(tmp_path, capsys, unknown_name, expected_warning, options, expected, masked):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGT\n>HLA-A*01:02\nTTTT\n')
+
+    main(options + [str(fasta), 'chr1', unknown_name])
+
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == expected
+    assert captured.err == 'warning: {0} not found in file\n'.format(expected_warning)
+    if masked:
+        assert fasta.read_bytes() == b'>chr1\n%s\n>HLA-A*01:02\nTTTT\n' % masked
+
+
 @pytest.mark.parametrize('region, expected', [
     ('chr1:7', ('chr1', 6, None)),
     ('chr1:7-', ('chr1', 6, None)),
     ('chr1:1,007', ('chr1', 1006, None)),
     ('chr1:-7', ('chr1', None, 7)),
     ('HLA-A*01:02:7', ('HLA-A*01:02', 6, None)),
+    ('HLA-A*01:02', ('HLA-A*01', 1, None)),
     ('chr1:0', ('chr1', None, None)),
-    ('chr1:-7-', ('chr1', None, None)),
-    ('chr1:exon', ('chr1', None, None)),
 ])
 def test_ucsc_split_open_ended_region(region, expected):
     assert ucsc_split(region) == expected
 
 
 @pytest.mark.parametrize('region, expected', [
+    ('chr1:0', '>chr1\nACGTACGTTT\n'),
     ('chr1:1', '>chr1:1-10\nACGTACGTTT\n'),
     ('chr1:7', '>chr1:7-10\nGTTT\n'),
     ('chr1:7-', '>chr1:7-10\nGTTT\n'),

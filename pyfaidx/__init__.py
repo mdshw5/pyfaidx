@@ -1837,7 +1837,7 @@ def ucsc_split(region):
         start, end = (int(start) - 1, int(end))
     except (AttributeError, ValueError):
         start, end = open_ended_interval(interval)
-        if start is None and end is None and ':' in rname:
+        if start is None and end is None and (':' in rname or (interval or '').replace(',', '') != '0'):
             rname = region
     return (rname, start, end)
 

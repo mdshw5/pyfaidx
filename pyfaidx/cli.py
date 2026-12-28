@@ -180,6 +180,10 @@ def split_regions(args, fasta):
         # a record name wins unless the region is also a closed interval of a record
         if region in fasta and (start is None or end is None or name not in fasta):
             return (region, None, None)
+        if name == region and start is None and end is None and ':' in region:
+            prefix, _ = region.rsplit(':', 1)
+            if prefix in fasta:
+                raise FetchError("Invalid region '{0}'.\n".format(region))
         return (name, start, end)
 
     if args.bed:
