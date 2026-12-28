@@ -593,3 +593,80 @@ def test_mask_region_with_thousands_separators(tmp_path):
     main(['-m', str(fasta), 'chr1:1,001-1,005'])
 
     assert fasta.read_bytes() == b'>chr1\n' + b'A' * 1000 + b'N' * 5 + b'A' * 995 + b'\n'
+
+
+@pytest.mark.parametrize('region', [
+    'chr1:text',
+    'chr1:1-abc',
+    'chr1:abc-4',
+    'chr1:1-2-3',
+    'chr1:',
+    'HLA-A*01:02',
+    'HLA-A*01:02:text',
+])
+def test_ucsc_split_preserves_unparsed_colon_region(region):
+    assert ucsc_split(region) == (region, None, None)
+
+
+@pytest.mark.parametrize('region', [
+    'chr1:text',
+    'chr1:1-abc',
+    'chr1:abc-4',
+    'chr1:1-2-3',
+    'chr1:',
+    'HLA-A*01:02:text',
+])
+@pytest.mark.parametrize('options', [
+    [],
+    ['--lazy'],
+    ['--auto-strand'],
+    ['-i', 'bed'],
+])
+def test_invalid_region_raises(tmp_path, region, options):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGTACGT\n>HLA-A*01:02\nTTTTGGGG\n')
+
+    with pytest.raises(FetchError) as exc_info:
+        main(options + [str(fasta), region])
+
+    assert str(exc_info.value) == "Invalid region '{0}'.\n".format(region)
+
+
+@pytest.mark.parametrize('region', [
+    'chr1:text',
+    'chr1:1-abc',
+    'chr1:abc-4',
+    'chr1:1-2-3',
+    'chr1:',
+    'HLA-A*01:02:text',
+])
+@pytest.mark.parametrize('mask_option', ['-m', '-M'])
+def test_invalid_region_mask_leaves_fasta_unchanged(tmp_path, region, mask_option):
+    fasta = tmp_path / 'reference.fa'
+    original = b'>chr1\nACGTACGT\n>HLA-A*01:02\nTTTTGGGG\n'
+    fasta.write_bytes(original)
+
+    with pytest.raises(FetchError) as exc_info:
+        main([mask_option, str(fasta), region])
+
+    assert str(exc_info.value) == "Invalid region '{0}'.\n".format(region)
+    assert fasta.read_bytes() == original
+
+
+@pytest.mark.parametrize('unknown_name', ['chrUn:text', 'HLA-A*01:99'])
+@pytest.mark.parametrize('options, expected, masked', [
+    ([], ['>chr1', 'ACGT'], None),
+    (['-m'], [], b'NNNN'),
+    (['-M'], [], b'acgt'),
+])
+def test_unknown_colon_name_warns_instead_of_raising(tmp_path, capsys, unknown_name, options, expected, masked):
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>chr1\nACGT\n>HLA-A*01:02\nTTTT\n')
+
+    main(options + [str(fasta), 'chr1', unknown_name])
+
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == expected
+    assert captured.err == 'warning: {0} not found in file\n'.format(unknown_name)
+    if masked:
+        assert fasta.read_bytes() == b'>chr1\n%s\n>HLA-A*01:02\nTTTT\n' % masked

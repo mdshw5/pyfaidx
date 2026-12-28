@@ -1836,9 +1836,8 @@ def ucsc_split(region):
         start, end = interval.replace(',', '').split('-')
         start, end = (int(start) - 1, int(end))
     except (AttributeError, ValueError):
+        rname = region
         start, end = (None, None)
-        if ':' in rname:
-            rname = region
     return (rname, start, end)
 
 
