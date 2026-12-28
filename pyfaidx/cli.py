@@ -63,11 +63,17 @@ def write_sequence(args):
             continue
         fetch_start, fetch_end = start, end
         reverse_complement = False
+        open_ended_start = start is not None and end is None
         if (args.auto_strand and not args.bed and
                 start is not None and end is not None and start >= end):
             # ucsc_split subtracts one from the start of a closed interval.
             fetch_start, fetch_end = end - 1, start + 1
             reverse_complement = True
+        elif (start is None) != (end is None):
+            # chr1:100 runs to the end of the record, chr1:-100 from its start
+            start = 0 if start is None else start
+            end = len(fasta[name]) if end is None else end
+            fetch_start, fetch_end = start, end
         if args.size_range:
             if start is not None and end is not None:
                 sequence_len = fetch_end - fetch_start
@@ -88,6 +94,12 @@ def write_sequence(args):
         else:
             outfile = sys.stdout
         try:
+            if (open_ended_start and not args.lazy and
+                    fetch_start >= len(fasta[name]) and
+                    args.transform not in ('bed', 'chromsizes')):
+                raise FetchError(
+                    "Requested start coordinate {0:n} outside of {1}.\n".format(
+                        fetch_start + 1, name))
             if args.transform:
                 if args.transform == 'nucleotide' and (args.split_files or not header):
                     outfile.write("name\tstart\tend\tA\tT\tC\tG\tN\tothers\n")
@@ -152,7 +164,7 @@ def mask_sequence(args):
             if args.mask_with_default_seq:
                 if start is not None and end is not None:
                     span = end - start
-                elif not start and not end:
+                elif start is None and end is None:
                     span = len(fasta[rname])
                 else:
                     span = len(fasta[rname][start:end])
@@ -168,9 +180,6 @@ def split_regions(args, fasta):
         # a record name wins unless the region is also a closed interval of a record
         if region in fasta and (start is None or end is None or name not in fasta):
             return (region, None, None)
-        if name in fasta and (start is None) != (end is None):
-            # chr1:100 runs to the end of the record, chr1:-100 from its start
-            start, end = start or 0, end or len(fasta[name])
         return (name, start, end)
 
     if args.bed:
