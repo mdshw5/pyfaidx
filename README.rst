@@ -363,7 +363,7 @@ filter calls, or enable indels.
     Include heterozygous and homozygous alternate calls, respectively. Both
     default to ``True``. Set both to ``False`` to exclude genotype calls.
     When an included variant has multiple alternate alleles in the sample's
-    genotype, the first of those alleles in VCF ALT order is used.
+    genotype, the first non-``*`` allele in VCF ALT order is used.
 ``call_filter``
     Optional PyVCF-style genotype expression in the form ``'FIELD OPERATOR
     VALUE'``, for example ``'GQ > 30'`` or ``'GT == "0/1"'``. Supported
@@ -381,7 +381,8 @@ choosing the lowest-index called ALT for multiallelic genotypes. Overlapping
 records after the first accepted edit are skipped, except for anchored indels
 that start exactly at the final reference position of the preceding edit, which
 are applied as in ``bcftools consensus`` (unless that preceding edit was itself
-an insertion). Non-literal alleles are skipped. For partially overlapping edits,
+an insertion). Non-literal alleles are skipped, and ``*`` (a base missing due to
+an upstream deletion) is ignored when choosing the ALT. For partially overlapping edits,
 ALT bases are assigned left-to-right to REF positions, with extra inserted bases
 assigned to the final REF position.
 With ``indels=True``, sequence coordinates are cleared when an indel overlaps

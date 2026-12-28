@@ -320,8 +320,10 @@ def overlap_variants(tmp_path):
         vcf.write_text(
             header
             + "".join(
-                "chr\t{}\t.\t{}\t{}\t.\tPASS\t.\tGT\t{}\n".format(pos, ref, alt, gt)
-                for pos, ref, alt in records
+                "chr\t{}\t.\t{}\t{}\t.\tPASS\t.\tGT\t{}\n".format(
+                    rec[0], rec[1], rec[2], rec[3] if len(rec) > 3 else gt
+                )
+                for rec in records
             )
         )
         compressed = str(vcf) + ".gz"
@@ -441,8 +443,12 @@ def test_snp_consensus_falls_back_for_non_latin1(tmp_path):
     ("<DEL>,A", "0/2", "A", (2,)),
     ("A,<NON_REF>", "0/2", "C", ()),
     ("A,<NON_REF>", "0/0", "C", ()),
-    ("*", "1/1", "*", (2,)),
-    ("*,A", "1/1", "*", (2,)),
+    ("*", "1/1", "C", ()),
+    ("*,A", "1/1", "C", ()),
+    ("A,*", "0/2", "C", ()),
+    ("*,A", "1/2", "A", (2,)),
+    ("A,*", "1/2", "A", (2,)),
+    ("*,A,<NON_REF>", "1/2", "A", (2,)),
     ("*,<NON_REF>", "1/1", "C", ()),
     ("a", "1/1", "C", ()),
     ("a,<NON_REF>", "1/1", "C", ()),
@@ -452,3 +458,34 @@ def test_snp_consensus_falls_back_for_non_latin1(tmp_path):
 def test_snp_mode_symbolic_alt(overlap_variants, alt, gt, base, sites):
     with overlap_variants([(2, "C", alt)], gt=gt, as_raw=True, indels=False) as fasta:
         assert (fasta["chr"][1:2], fasta["chr"].variant_sites) == (base, sites)
+
+
+@pytest.mark.parametrize(
+    "indels,expected,expected_rc",
+    [(False, "ACGTACGT", "ACGTACGT"), (True, "ACGTAT", "ATACGT")],
+)
+def test_spanning_deletion_allele_is_not_a_base(
+    overlap_variants, indels, expected, expected_rc
+):
+    """A '*' ALT repeats an upstream deletion; it is never written to the sequence."""
+    records = [(5, "ACG", "A"), (7, "G", "*")]
+    with overlap_variants(records, gt="1/1", as_raw=True, indels=indels) as fasta:
+        assert fasta.get_seq("chr", 1, 8) == expected
+        assert "*" not in fasta["chr"][:]
+        assert fasta["chr"].variant_sites == ()
+        assert fasta.get_seq("chr", 1, 8, rc=True) == expected_rc  # '*' has no complement
+
+
+def test_spanning_deletion_het_alt_with_indels(overlap_variants):
+    """With indels=True, a non-'*' ALT on a 1/2 call applies unless an upstream deletion covers it."""
+    with overlap_variants([(2, "C", "*,A")], gt="1/2", as_raw=True, indels=True) as fasta:
+        assert fasta.get_seq("chr", 1, 4) == "AAGT"
+        assert fasta["chr"].variant_sites == (2,)
+
+    records = [(5, "ACG", "A", "0/1"), (7, "G", "*,A", "1/2")]
+    with overlap_variants(records, as_raw=True, indels=True) as fasta:
+        assert fasta.get_seq("chr", 1, 8) == "ACGTAT"
+        assert fasta.get_seq("chr", 7, 8) == "T"
+    with overlap_variants(records, as_raw=True, indels=False) as fasta:
+        assert fasta.get_seq("chr", 1, 8) == "ACGTACAT"
+        assert fasta["chr"].variant_sites == (7,)
