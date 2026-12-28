@@ -1,6 +1,6 @@
 import os
 import pytest
-from pyfaidx import Fasta
+from pyfaidx import Fasta, FetchError, Sequence
 
 path = os.path.dirname(__file__)
 os.chdir(path)
@@ -87,6 +87,18 @@ def test_spliced_seq_no_intervals(tmp_path, as_raw, rc):
     with Fasta(str(path), as_raw=as_raw) as fasta:
         result = fasta.get_spliced_seq('a', [], rc=rc)
     assert result == ''
-    if not as_raw:
+    if as_raw:
+        assert isinstance(result, str)
+    else:
+        assert isinstance(result, Sequence)
         assert result.name == 'a'
         assert result.start is None and result.end is None
+
+
+@pytest.mark.parametrize('as_raw, rc', [(False, False), (False, True), (True, False), (True, True)])
+def test_spliced_seq_missing_record_no_intervals(tmp_path, as_raw, rc):
+    path = tmp_path / 'spliced.fa'
+    path.write_bytes(b'>a\nAACCTTTTGT\n')
+    with Fasta(str(path), as_raw=as_raw) as fasta:
+        with pytest.raises(FetchError, match='missing'):
+            fasta.get_spliced_seq('missing', [], rc=rc)
