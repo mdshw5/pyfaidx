@@ -381,7 +381,8 @@ choosing the lowest-index called ALT for multiallelic genotypes. Overlapping
 records after the first accepted edit are skipped, except for anchored indels
 that start exactly at the final reference position of the preceding edit, which
 are applied as in ``bcftools consensus`` (unless that preceding edit was itself
-an insertion). Non-literal alleles are skipped. For partially overlapping edits,
+an insertion). Non-literal alleles are skipped, and ``*`` (a base missing due to
+an upstream deletion) is ignored when choosing the ALT. For partially overlapping edits,
 ALT bases are assigned left-to-right to REF positions, with extra inserted bases
 assigned to the final REF position.
 With ``indels=True``, sequence coordinates are cleared when an indel overlaps
