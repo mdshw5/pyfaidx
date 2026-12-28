@@ -1504,12 +1504,11 @@ class FastaVariant(Fasta):
         return sample[key]
 
     @staticmethod
-    def _called_alt_index(sample):
+    def _called_alt_index(record, sample):
         # Prefer the first ALT in VCF order among those called in GT.
-        return min(
-            (int(allele) for allele in sample.gt_alleles if allele not in (None, '0')),
-            default=0,
-        )
+        # '*' marks a base missing due to an upstream deletion, not a base to write.
+        called = (int(allele) for allele in sample.gt_alleles if allele not in (None, '0'))
+        return min((i for i in called if record.ALT[i - 1:i] != ['*']), default=0)
 
     @staticmethod
     def _is_anchored_indel(ref, alt):
@@ -1541,7 +1540,7 @@ class FastaVariant(Fasta):
         sample = record.genotype(self.sample)
         if sample.gt_type not in self.gt_type:
             return False
-        index = self._called_alt_index(sample)
+        index = self._called_alt_index(record, sample)
         return 0 < index <= len(record.ALT) and record.ALT[index - 1] in bases
 
     def _snp_variants(self, name, start, end):
@@ -1560,7 +1559,7 @@ class FastaVariant(Fasta):
             if sample.gt_type in self.gt_type and (
                 not self._has_filter or eval(self.filter)
             ):
-                allele_index = self._called_alt_index(sample)
+                allele_index = self._called_alt_index(record, sample)
                 if allele_index:
                     yield record.POS, str(record.ALT[allele_index - 1])
 
@@ -1623,7 +1622,7 @@ class FastaVariant(Fasta):
                     not self._has_filter or eval(self.filter)
                 ):
                     ref = str(record.REF)
-                    allele_index = self._called_alt_index(sample)
+                    allele_index = self._called_alt_index(record, sample)
                     if not allele_index:
                         continue
                     alt = str(record.ALT[allele_index - 1])
