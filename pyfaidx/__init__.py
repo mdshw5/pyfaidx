@@ -35,6 +35,10 @@ except ImportError:
 __version__ = version("pyfaidx")
 
 _NON_ACGT = bytes(i for i in range(128) if i not in b'ACGT')
+_ACGTN = re.compile(r'[ACGTN]*')
+_IUPAC_WITH_GAPS = 'ACGTMRWSYKVHDBN.-'
+_IUPAC_RUN = re.compile(rf'[{_IUPAC_WITH_GAPS}]*')
+_NON_IUPAC = re.compile(rf'[^{_IUPAC_WITH_GAPS}]')
 dna_bases = re.compile(r'([ACTGNactgnYRWSKMDVHBXyrwskmdvhbx]+)')
 
 class KeyFunctionError(ValueError):
@@ -331,12 +335,39 @@ class Sequence(object):
         >>> y == 0.39
         True
         """
-        trimSeq = re.sub(r'[^ACGTMRWSYKVHDBN]', '', self.seq.upper())
-        gc = sum(trimSeq.count(i) for i in 'SCG')
-        gc += sum(trimSeq.count(i) for i in 'BV') * (2 / 3)
-        gc += sum(trimSeq.count(i) for i in 'MRYKN') * 0.5
-        gc += sum(trimSeq.count(i) for i in 'HD') / 3
-        return gc / len(trimSeq)
+        # Limit temporary copies when scanning a whole chromosome.
+        block_size = 8192
+        seq = self.seq
+        if type(seq) is str and len(seq) > block_size:
+            blocks = (seq[i:i + block_size].upper()
+                      for i in range(0, len(seq), block_size))
+        else:
+            # A str subclass can override upper() or slicing.
+            blocks = (str.__str__(seq.upper()),)
+
+        full = two_thirds = half = one_third = total = 0
+        for block in blocks:
+            full += block.count('G') + block.count('C')
+            half += block.count('N')
+
+            # Only the suffix can contain other IUPAC codes, gaps or invalid bases.
+            start = _ACGTN.match(block).end()
+            total += start
+            if start == len(block):
+                continue
+
+            # Count alignment gaps without rebuilding the sequence.
+            bases = block[start:]
+            if _IUPAC_RUN.match(bases).end() < len(bases):
+                bases = _NON_IUPAC.sub('', bases)
+            total += len(bases) - bases.count('-') - bases.count('.')
+            full += bases.count('S')
+            two_thirds += bases.count('B') + bases.count('V')
+            half += (bases.count('M') + bases.count('R') +
+                     bases.count('Y') + bases.count('K'))
+            one_third += bases.count('H') + bases.count('D')
+
+        return (full + two_thirds * (2 / 3) + half * 0.5 + one_third / 3) / total
 
 
 class IndexRecord(
