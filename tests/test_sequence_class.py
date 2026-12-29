@@ -101,6 +101,15 @@ def test_gc_iupac_across_blocks():
     assert Sequence(seq=seq).gc_iupac == (2 + 2 / 3 + 0.5 + 1 / 3) / 8196
 
 
+def test_gc_iupac_across_blocks_pure_acgtn_and_invalid_chars():
+    pure = "ACGTacgtNn" * 2000
+    assert Sequence(seq=pure).gc_iupac == 0.5
+
+    mixed = "a" * 8192 + "X\u20ac\u00df" + "W" * 8190 + "c\t."
+    # 8192 A (0) + SS from \u00df (2) + 8190 W (0) + C (1) = 16385 valid bases
+    assert Sequence(seq=mixed).gc_iupac == 3 / 16385
+
+
 @pytest.mark.parametrize("seq", ["", "X.-"])
 def test_gc_iupac_no_valid_bases(seq):
     with pytest.raises(ZeroDivisionError):
