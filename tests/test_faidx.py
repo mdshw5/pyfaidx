@@ -170,8 +170,26 @@ def test_crlf_input_keeps_crlf_line_endings(tmp_path, monkeypatch, compressed):
     assert out_file.read_bytes() == content
 
     main(['--split-files', str(fasta), 'chr1'])
-    split_name = 'chr1.gz' if compressed else 'chr1.fa'
-    assert (tmp_path / split_name).read_bytes() == content
+    assert (tmp_path / 'chr1.fa').read_bytes() == content
+
+
+@pytest.mark.parametrize('filename, split_name', [
+    ('reference.fa.gz', 'chr1.fa'),
+    ('reference.fasta.bgz', 'chr1.fasta'),
+    ('reference.fa.GZ', 'chr1.fa'),
+    ('reference.gz', 'chr1'),
+])
+def test_split_files_drops_compression_extension(tmp_path, monkeypatch, filename, split_name):
+    bgzf = pytest.importorskip('Bio.bgzf')
+    fasta = tmp_path / filename
+    with bgzf.BgzfWriter(str(fasta), 'wb') as handle:
+        handle.write(b'>chr1\nACGT\n>chr2\nTTAA\n')
+    monkeypatch.chdir(tmp_path)
+
+    main(['--split-files', str(fasta), 'chr1'])
+
+    with Fasta(split_name) as split:
+        assert str(split['chr1']) == 'ACGT'
 
 
 def test_crlf_input_avoids_double_cr_on_crlf_linesep(tmp_path, monkeypatch):

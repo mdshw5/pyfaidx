@@ -38,7 +38,9 @@ def name_filter(args):
 
 
 def write_sequence(args):
-    _, ext = os.path.splitext(args.fasta)
+    root, ext = os.path.splitext(args.fasta)
+    if ext.lower() in ('.gz', '.bgz'):
+        _, ext = os.path.splitext(root)  # split files are not compressed
     if ext:
         ext = ext[1:]  # remove the dot from extension
 
