@@ -305,6 +305,15 @@ def test_faidx_cli_transform_nucleotides():
     os.remove(temp_fasta.name)
     os.remove(transform_table.name)
 
+def test_faidx_cli_transform_nucleotide_others_sorted(tmp_path, capsys):
+    """Test that the others column does not depend on the hash seed."""
+    fasta = tmp_path / 'reference.fa'
+    fasta.write_bytes(b'>test\nYWVSRMKHDBACGTNMM\n')
+    main(['--transform', 'nucleotide', str(fasta)])
+    assert capsys.readouterr().out == (
+        'name\tstart\tend\tA\tT\tC\tG\tN\tothers\n'
+        'test\t1\t17\t1\t1\t1\t1\t1\tB:1|D:1|H:1|K:1|M:3|R:1|S:1|V:1|W:1|Y:1\n')
+
 def test_faidx_cli_transform_transposed():
     """Test that the CLI can transform sequences to transposed format."""
     with NamedTemporaryFile(delete=False) as temp_fasta:
