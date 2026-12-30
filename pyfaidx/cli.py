@@ -215,7 +215,7 @@ def transform_sequence(args, fasta, name, start=None, end=None, reverse_compleme
     if args.transform == 'nucleotide':
         ss = str(s).upper()
         nucs = defaultdict(int)
-        nucs.update([(c, ss.count(c)) for c in set(ss)])
+        nucs.update([(c, ss.count(c)) for c in sorted(set(ss))])
         A = nucs.pop('A', 0)
         T = nucs.pop('T', 0)
         C = nucs.pop('C', 0)
