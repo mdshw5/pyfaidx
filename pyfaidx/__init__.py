@@ -846,22 +846,21 @@ class Faidx(object):
                                 # length, e.g. "ACG\r\n" followed by
                                 # "ACGT\n" or a blank "\r\n" line.
                                 full_blen = line_clen + blen - clen
-                                if (line_clen == clen
+                                if (line_clen
                                         and line.endswith('\n')
-                                        and line_blen != blen):
-                                    # A full-length line with a
-                                    # different newline shifts every
-                                    # following offset, so reject it
-                                    # even if it is the last line.
+                                        and line_blen != full_blen):
+                                    # A terminated sequence line with a
+                                    # different newline shifts following
+                                    # offsets (or makes bend overrun into
+                                    # the next record), so reject it even
+                                    # if it is the last line.
                                     full_blen = blen + 1
                             if not clen:
                                 clen = line_clen
                             # only one short line should be allowed
                             # before we hit the next header, and it
                             # should be the last line in the entry
-                            if (full_blen != blen or line_blen == 1
-                                    or (line_clen == 0
-                                        and (clen or line_blen != blen))):
+                            if full_blen != blen or line_clen == 0:
                                 recorded_blen = (
                                     1 if line_clen == 0 else full_blen)
                                 bad_lines.append((i, recorded_blen))

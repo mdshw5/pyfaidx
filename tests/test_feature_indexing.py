@@ -43,10 +43,15 @@ def test_inconsistent_last_lines_are_rejected(tmp_path, content):
 # even though their byte lengths look consistent.
 @pytest.mark.parametrize('content', [
     b'>a\r\n\r\nA\n',  # blank CRLF line after the header
+    b'>a\r\n\r\n\r\n',  # multiple blank CRLF lines
+    b'>a\r\n\r\n\n',  # blank CRLF line followed by blank LF line
     b'>a\nA\n\r\nB',  # blank CRLF line among LF lines
     b'>a\r\nACG\r\nACGT\n',  # over-long LF line after CRLF lines
     b'>a\nACG\nTG\r\nACG\n',  # short CRLF line among LF lines
     b'>a\r\nACG\r\nACG\n>b\r\nTT\r\n',  # full-length LF line
+    b'>a\r\nACG\r\nTG\n',  # short LF last line after CRLF lines
+    b'>a\nACG\nTG\r\n',  # short CRLF last line after LF lines
+    b'>a\r\nACG\r\nTG\n>b\r\nTT\r\n',  # short LF last line before next record
 ])
 def test_inconsistent_newlines_are_rejected(tmp_path, content):
     fasta = tmp_path / 'bad.fa'
@@ -61,8 +66,8 @@ def test_inconsistent_newlines_are_rejected(tmp_path, content):
     (b'>a\r\nACG\r\nTGC', 'ACGTGC'),
     (b'>a\r\nACG\r\nTG\r\n\r\n', 'ACGTG'),
     (b'>a\nACG\nTG\n\n>b\nA\n', 'ACGTG'),
-    (b'>a\r\nACG\r\nTG\n', 'ACGTG'),
-    (b'>a\nACG\nTG\r\n', 'ACGTG'),
+    (b'>a\r\n\r\n', ''),
+    (b'>a\r\nACG\r\nTG\r\n>b\nTT\n', 'ACGTG'),
 ])
 def test_consistent_last_lines_are_indexed(tmp_path, content, expected):
     fasta = tmp_path / 'good.fa'
