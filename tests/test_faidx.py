@@ -632,6 +632,8 @@ def test_mask_region_with_thousands_separators(tmp_path):
     'chr1:exon',
     'HLA-A*01:text',
     'HLA-A*01:02:text',
+    'chr1:0-5',
+    'HLA-A*01:02:0-4',
 ])
 def test_ucsc_split_preserves_unparsed_colon_region(region):
     assert ucsc_split(region) == (region, None, None)
@@ -646,6 +648,9 @@ def test_ucsc_split_preserves_unparsed_colon_region(region):
     'chr1:-7-',
     'chr1:exon',
     'HLA-A*01:02:text',
+    'chr1:0-5',
+    'chr1:0-0',
+    'HLA-A*01:02:0-4',
 ])
 @pytest.mark.parametrize('options', [
     [],
@@ -670,6 +675,7 @@ def test_invalid_region_raises(tmp_path, region, options):
     'chr1:1-2-3',
     'chr1:',
     'HLA-A*01:02:text',
+    'chr1:0-5',
 ])
 @pytest.mark.parametrize('mask_option', ['-m', '-M'])
 def test_invalid_region_mask_leaves_fasta_unchanged(tmp_path, region, mask_option):

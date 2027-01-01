@@ -1876,6 +1876,9 @@ def ucsc_split(region):
         # accept thousands separators (chr1:1,000-2,000) like samtools and UCSC
         start, end = interval.replace(',', '').split('-')
         start, end = (int(start) - 1, int(end))
+        if start < 0:
+            # coordinates are one-based, so chr1:0-5 has no valid start
+            raise ValueError(interval)
     except (AttributeError, ValueError):
         start, end = open_ended_interval(interval)
         if start is None and end is None and (':' in rname or (interval or '').replace(',', '') != '0'):
