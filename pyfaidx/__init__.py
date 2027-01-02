@@ -693,7 +693,13 @@ class Faidx(object):
                         "Could not read BGZF index file %s" % self.gzi_indexname)
 
             try:
-                self.read_fai()
+                try:
+                    self.read_fai()
+                except UnicodeDecodeError:
+                    # Older versions wrote the index in the encoding of the
+                    # locale, which is not UTF-8 on most Windows systems.
+                    self.index.clear()
+                    self.read_fai(encoding=None)
             except Exception:
                 self.file.close()
                 raise
@@ -722,9 +728,9 @@ class Faidx(object):
         for k, v in self.index.items():
           yield '{k}\t{v}\n'.format(k=k, v=str(v))
 
-    def read_fai(self):
+    def read_fai(self, encoding='utf-8'):
         try:
-            with self._open_fai(mode='r') as index:
+            with self._open_fai(mode='r', encoding=encoding) as index:
                 prev_bend = 0
                 drop_keys = []
                 for line in index:
@@ -778,7 +784,7 @@ class Faidx(object):
         assert self.file.tell() == 0
         try:
             with Rewind(self.file) as fastafile:
-                with TemporaryFile(mode='w+') as indexfile:
+                with TemporaryFile(mode='w+', encoding='utf-8') as indexfile:
                     rname = None  # reference sequence name
                     offset = 0  # binary offset of end of current line
                     rlen = 0  # reference character length
@@ -953,11 +959,11 @@ class Faidx(object):
                 for line in self._index_as_string():
                     outfile.write(line)
 
-    def _open_fai(self, mode):
+    def _open_fai(self, mode, encoding='utf-8'):
         if self._fai_fs:
-            return self._fai_fs.open(self.indexname, mode=mode)
+            return self._fai_fs.open(self.indexname, mode=mode, encoding=encoding)
         else:
-            return open(self.indexname, mode=mode)
+            return open(self.indexname, mode=mode, encoding=encoding)
 
     def _open_gzi(self, mode):
         if self._gzi_fs:

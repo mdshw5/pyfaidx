@@ -90,7 +90,7 @@ def write_sequence(args):
             filename = get_valid_filename(filename)
             if os.path.exists(filename) and os.path.samefile(filename, args.fasta):
                 raise ValueError("Split output %r would overwrite the input FASTA." % filename)
-            outfile = open(filename, 'w')
+            outfile = open(filename, 'w', encoding='utf-8')
         elif args.out:
             outfile = args.out
         else:
@@ -246,7 +246,7 @@ def main(ext_args=None):
     output = parser.add_argument_group('output options')
     header = parser.add_argument_group('header options')
     _input.add_argument('-b', '--bed', type=argparse.FileType('r'), help="bed file of regions (zero-based start coordinate)")
-    output.add_argument('-o', '--out', type=argparse.FileType('w'), help="output file name (default: stdout)")
+    output.add_argument('-o', '--out', type=argparse.FileType('w', encoding='utf-8'), help="output file name (default: stdout)")
     output.add_argument('-i', '--transform', type=str, choices=('bed', 'chromsizes', 'nucleotide', 'transposed'), help="transform the requested regions into another format. default: %(default)s")
     output.add_argument('-c', '--complement', action="store_true", default=False, help="complement the sequence. default: %(default)s")
     output.add_argument('-r', '--reverse', action="store_true", default=False, help="reverse the sequence. default: %(default)s")
